@@ -1,0 +1,40 @@
+{
+  "featureTitle": "Cart: quantity stepper, line totals and free-shipping progress",
+  "userStory": "As a shopper, I want to choose how many copies of a record I buy and see exactly what that does to my total, so that I can reach free shipping without doing arithmetic in my head.",
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "statement": "On a product page, the quantity stepper allows the shopper to increase and decrease the quantity between 1 and 5, and the displayed quantity updates immediately without a page reload.",
+      "sourceQuote": "the quantity stepper must let the shopper increase and decrease the quantity between 1 and 5, and the displayed quantity must update immediately."
+    },
+    {
+      "id": "AC-2",
+      "statement": "Clicking 'Add to cart' adds the selected quantity to the cart and shows a confirmation message that names the record and the quantity.",
+      "sourceQuote": "Clicking \"Add to cart\" must add the selected quantity to the cart and show a confirmation message that names the record and the quantity."
+    },
+    {
+      "id": "AC-3",
+      "statement": "The cart page displays one line per record, with a line total equal to unit price × quantity, and a subtotal equal to the sum of all line totals.",
+      "sourceQuote": "The cart page must show one line per record, with a line total equal to unit price × quantity, and a subtotal equal to the sum of all line totals."
+    },
+    {
+      "id": "AC-4",
+      "statement": "When the cart total after discount is below $75, the cart tells the shopper how much more is needed for free shipping; at or above $75 it says that free shipping is unlocked.",
+      "sourceQuote": "When the cart total after discount is below $75, the cart must tell the shopper how much more is needed for free shipping; at or above $75 it must say that free shipping is unlocked."
+    },
+    {
+      "id": "AC-5",
+      "statement": "Applying promo code VINYL10 (case-insensitive) reduces the subtotal by 10% and shows the discount as its own line in the order summary.",
+      "sourceQuote": "Applying promo code VINYL10 must reduce the subtotal by 10% and show the discount as its own line in the order summary."
+    }
+  ],
+  "outOfScope": [
+    "Checkout",
+    "taxes",
+    "inventory reservations"
+  ],
+  "testData": {
+    "promoCode": "VINYL10",
+    "freeShippingThreshold": "$75"
+  }
+}

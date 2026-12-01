@@ -1,0 +1,37 @@
+{
+  "name": "vinyl-qa-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Autonomous UI test execution agent: reads a GitHub issue, drives a browser via Playwright MCP, and reports evidence-backed pass/fail verdicts.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "app": "node apps/vinyl-vault/server.mjs",
+    "qa": "tsx src/cli.ts",
+    "demo": "tsx scripts/demo.ts",
+    "smoke": "tsx scripts/smoke.ts",
+    "e2e:offline": "tsx scripts/offline-e2e.ts",
+    "webhook": "tsx src/webhook.ts",
+    "seed:github": "node scripts/seed-github.mjs",
+    "webhook:simulate": "node scripts/simulate-webhook.mjs",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.113",
+    "@ai-sdk/google": "^4.0.130",
+    "@ai-sdk/openai": "^4.0.127",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@playwright/mcp": "^0.0.86",
+    "ai": "^7.0.187",
+    "dotenv": "^18.0.10",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.0"
+  }
+}

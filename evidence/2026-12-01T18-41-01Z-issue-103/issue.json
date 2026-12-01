@@ -1,0 +1,13 @@
+{
+  "id": "103",
+  "title": "Out-of-stock records must be visible but not purchasable",
+  "body": "## Context\n\nTwo pressings are currently unavailable: Bitches Brew and What's Going On. The\ncatalog still lists them, which is intentional — collectors want to know the\nrecord exists and can be restocked. But the buy path must not accept an order\nfor something we cannot ship.\n\nSupport has had three complaints this week from shoppers who \"bought\" an\nout-of-stock record and then received a cancellation email. This ticket covers\nthe storefront guard rails only; back-in-stock notifications are a separate\nticket.\n\n## User story\n\nAs a shopper, I want out-of-stock records to be clearly marked and impossible to\nadd to my cart, so that I am not charged for something that will never arrive.\n\n## Acceptance criteria\n\n- **AC-1** — Out-of-stock records must show an \"Out of stock\" badge on the catalog card and on the product page.\n- **AC-2** — On an out-of-stock product page, the Add to cart button must be disabled and must not add anything to the cart.\n- **AC-3** — In-stock records must remain purchasable and must show an \"In stock\" badge.\n\n## Notes\n\n- Bitches Brew and What's Going On are the out-of-stock fixtures.\n- \"Disabled\" means the control is not operable, not merely styled differently.\n- The quantity stepper may remain visible, but the buy action must be blocked.\n\n## Definition of done\n\nVerified in a browser: an out-of-stock product cannot reach the cart by any\nmeans available to a shopper, and an in-stock product still can.",
+  "labels": [
+    "ready-for-qa",
+    "bug",
+    "inventory"
+  ],
+  "targetUrl": "http://localhost:4321",
+  "demoMode": "bug-oos",
+  "testData": {}
+}

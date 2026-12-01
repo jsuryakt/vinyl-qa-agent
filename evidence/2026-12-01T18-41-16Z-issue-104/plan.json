@@ -1,0 +1,30 @@
+{
+  "scenarios": [
+    {
+      "id": "S1",
+      "title": "Add a record to the cart from the product page and verify cart contents",
+      "acIds": [
+        "AC-1",
+        "AC-2",
+        "AC-3"
+      ],
+      "rationale": "A single scenario can cover the full user journey: opening a record, adding it to the cart, and verifying the cart contents and total. This efficiently covers all acceptance criteria.",
+      "startPath": "/",
+      "steps": [
+        {
+          "intent": "Open a record from the catalog",
+          "expectedObservation": "The product page for the selected record is displayed, showing its title, artist, and price."
+        },
+        {
+          "intent": "Activate the add-to-cart control on the product page",
+          "expectedObservation": "A confirmation appears indicating the record was added to the cart."
+        },
+        {
+          "intent": "Navigate to the cart page",
+          "expectedObservation": "The cart page lists the added record and displays a total greater than zero."
+        }
+      ]
+    }
+  ],
+  "coverageNotes": ""
+}

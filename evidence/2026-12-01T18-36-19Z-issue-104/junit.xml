@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="vinyl-qa-agent" tests="3" failures="0" skipped="3" time="17.41">
+  <testsuite name="Issue #104: Add to cart from the product page" tests="3" failures="0" skipped="3" time="17.41">
+    <testcase classname="AC.AC-1" name="When a record is opened from the catalog, the product page displays the record&apos;s title, artist, and price." time="0">
+      <skipped message="When the record &apos;Blue Train by John Coltrane&apos; is opened from the catalog, the product page displays the title (&apos;Blue Train&apos;), the artist (&apos;John Coltrane&apos;), and the price (&apos;$32.00 each&apos; as seen later in the cart). The evidence from the product page and subsequent cart page confirms all three elements are present. Downgraded: the only scenario covering this criterion was blocked." />
+    </testcase>
+    <testcase classname="AC.AC-2" name="When the add-to-cart control is activated on the product page, the record is added to the cart and the shopper receives a confirmation of the addition." time="0">
+      <skipped message="After activating the &apos;Add to basket&apos; button, the cart count increases to 1 and a confirmation message &apos;Added 1 × Blue Train to your basket.&apos; is displayed, directly satisfying the criterion. Downgraded: the only scenario covering this criterion was blocked." />
+    </testcase>
+    <testcase classname="AC.AC-3" name="The cart page lists the added record and displays a total greater than zero." time="0">
+      <skipped message="On the cart page, the added record &apos;Blue Train&apos; is listed and the total is displayed as &apos;$38.99&apos;, which is greater than zero, fulfilling the criterion. Downgraded: the only scenario covering this criterion was blocked." />
+    </testcase>
+  </testsuite>
+</testsuites>

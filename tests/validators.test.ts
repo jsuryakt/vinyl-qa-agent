@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  validatePlanCoverage,
+  validatePlanQuality,
+} from '../src/prompts/planner.js';
+import { validateSpecProvenance } from '../src/prompts/spec.js';
+import { parseFrontmatter } from '../src/github/issue-source.js';
+import { isNavigationAllowed } from '../src/browser/tools.js';
+import { applyTicketTarget, withDemoMode, type ResolvedConfig } from '../src/config.js';
+
+/* ---------------------------------------------------------------- planner */
+
+const goodPlan = {
+  scenarios: [
+    {
+      id: 'S1',
+      acIds: ['AC-1', 'AC-2'],
+      steps: [
+        { intent: 'open a record from the catalog', expectedObservation: 'the product page appears' },
+        { intent: 'activate the add-to-cart control', expectedObservation: 'a confirmation appears' },
+      ],
+    },
+  ],
+};
+
+test('plan coverage passes when every AC is referenced', () => {
+  assert.deepEqual(validatePlanCoverage(goodPlan, ['AC-1', 'AC-2'], 4), []);
+});
+
+test('plan coverage rejects missing and unknown ACs', () => {
+  const problems = validatePlanCoverage(
+    { scenarios: [{ id: 'S1', acIds: ['AC-1', 'AC-9'] }] },
+    ['AC-1', 'AC-2'],
+    4,
+  );
+  assert.ok(problems.some((problem) => problem.includes('AC-2')));
+  assert.ok(problems.some((problem) => problem.includes('AC-9')));
+});
+
+test('plan coverage enforces the scenario cap', () => {
+  const problems = validatePlanCoverage(
+    { scenarios: [{ id: 'S1', acIds: ['AC-1'] }, { id: 'S2', acIds: ['AC-2'] }] },
+    ['AC-1', 'AC-2'],
+    1,
+  );
+  assert.ok(problems.some((problem) => problem.includes('limit is 1')));
+});
+
+test('plan quality rejects selectors, refs and getBy calls', () => {
+  const problems = validatePlanQuality({
+    scenarios: [
+      {
+        id: 'S1',
+        acIds: ['AC-1'],
+        steps: [
+          { intent: 'click #add-to-cart', expectedObservation: 'item is added to the cart' },
+          { intent: 'click the button with ref e12', expectedObservation: 'item is added' },
+          { intent: 'use getByRole to find the button', expectedObservation: 'item is added' },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(problems.filter((problem) => problem.includes('selector or ref')).length, 3);
+});
+
+test('plan quality accepts intention-level steps', () => {
+  assert.deepEqual(validatePlanQuality(goodPlan), []);
+});
+
+/* ------------------------------------------------------------------- spec */
+
+test('spec provenance accepts quotes copied verbatim', () => {
+  const body = 'The cart must list the added record and show a total greater than zero.';
+  const problems = validateSpecProvenance(body, [
+    { id: 'AC-1', statement: 'The cart lists the added record.', sourceQuote: 'must list the added record' },
+    { id: 'AC-2', statement: 'The total is above zero.', sourceQuote: 'show a total greater than zero' },
+  ]);
+  assert.deepEqual(problems, []);
+});
+
+test('spec provenance rejects paraphrased quotes', () => {
+  const body = 'The cart must list the added record.';
+  const problems = validateSpecProvenance(body, [
+    { id: 'AC-1', statement: 'The cart shows what you added.', sourceQuote: 'cart displays added items' },
+  ]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0] ?? '', /does not appear verbatim/);
+});
+
+test('spec provenance tolerates whitespace differences but not new wording', () => {
+  const body = 'Free   shipping\nis unlocked above seventy five dollars.';
+  assert.deepEqual(
+    validateSpecProvenance(body, [
+      { id: 'AC-1', statement: 'Free shipping unlocks above $75.', sourceQuote: 'Free shipping is unlocked' },
+    ]),
+    [],
+  );
+});
+
+test('spec provenance rejects duplicate AC ids', () => {
+  const problems = validateSpecProvenance('alpha beta gamma delta', [
+    { id: 'AC-1', statement: 'alpha beta', sourceQuote: 'alpha' },
+    { id: 'AC-1', statement: 'gamma delta', sourceQuote: 'gamma' },
+  ]);
+  assert.ok(problems.some((problem) => problem.includes('Duplicate')));
+});
+
+/* ------------------------------------------------------------ frontmatter */
+
+test('frontmatter parses scalars, arrays and nested test data', () => {
+  const raw = `---
+title: "A ticket"
+number: 42
+labels: ["ready-for-qa", "cart"]
+demoMode: bug-oos
+testData:
+  promoCode: VINYL10
+  username: standard_user
+---
+
+Body line one.
+
+Body line two.`;
+
+  const { data, body } = parseFrontmatter(raw);
+  assert.equal(data.title, 'A ticket');
+  assert.equal(data.number, 42);
+  assert.deepEqual(data.labels, ['ready-for-qa', 'cart']);
+  assert.equal(data.demoMode, 'bug-oos');
+  assert.deepEqual(data.testData, { promoCode: 'VINYL10', username: 'standard_user' });
+  assert.equal(body, 'Body line one.\n\nBody line two.');
+});
+
+test('files without frontmatter are treated as a plain body', () => {
+  const { data, body } = parseFrontmatter('Just a body.');
+  assert.deepEqual(data, {});
+  assert.equal(body, 'Just a body.');
+});
+
+/* -------------------------------------------------------------- navigation */
+
+test('navigation is restricted to the target origin and scope', () => {
+  const base = 'http://localhost:4321';
+  const scope = ['/', '/product/', '/cart', '/checkout', '/confirmation'];
+
+  assert.equal(isNavigationAllowed('http://localhost:4321/product/abc', base, scope).ok, true);
+  assert.equal(isNavigationAllowed('/cart', base, scope).ok, true);
+  assert.equal(isNavigationAllowed('http://localhost:4321/admin', base, scope).ok, false);
+  assert.equal(isNavigationAllowed('https://evil.example.com/', base, scope).ok, false);
+  assert.equal(isNavigationAllowed('not a url at all', base, scope).ok, false);
+});
+
+test('an empty scope or wildcard allows any path on the same origin', () => {
+  const base = 'http://localhost:4321';
+  assert.equal(isNavigationAllowed('http://localhost:4321/anything', base, []).ok, true);
+  assert.equal(isNavigationAllowed('http://localhost:4321/anything', base, ['*']).ok, true);
+  assert.equal(isNavigationAllowed('http://other:4321/anything', base, ['*']).ok, false);
+});
+
+/* ------------------------------------------------------------- demo modes */
+
+test('demo mode is added, replaced and removed without losing other params', () => {
+  assert.equal(withDemoMode('http://localhost:4321', 'bug-oos'), 'http://localhost:4321/?demo=bug-oos');
+  assert.equal(
+    withDemoMode('http://localhost:4321/?demo=bug-oos', 'relabel'),
+    'http://localhost:4321/?demo=relabel',
+  );
+  assert.equal(withDemoMode('http://localhost:4321/?demo=bug-oos', 'baseline'), 'http://localhost:4321/');
+  assert.equal(
+    withDemoMode('http://localhost:4321/?keep=1&demo=bug-oos', 'baseline'),
+    'http://localhost:4321/?keep=1',
+  );
+  assert.equal(withDemoMode('http://localhost:4321/?keep=1', 'baseline'), 'http://localhost:4321/?keep=1');
+});
+
+test('a ticket target on another origin widens the scope; a same-origin target keeps it', () => {
+  const localScope = ['/', '/product/', '/cart'];
+  const config = { target: { baseUrl: 'http://localhost:4321', scope: [...localScope], testData: {} } } as ResolvedConfig;
+
+  applyTicketTarget(config, 'https://www.saucedemo.com');
+  assert.equal(config.target.baseUrl, 'https://www.saucedemo.com');
+  assert.deepEqual(config.target.scope, ['*']);
+
+  const sameOrigin = { target: { baseUrl: 'http://localhost:4321', scope: [...localScope], testData: {} } } as ResolvedConfig;
+  applyTicketTarget(sameOrigin, 'http://localhost:4321/?demo=relabel');
+  assert.equal(sameOrigin.target.baseUrl, 'http://localhost:4321/?demo=relabel');
+  assert.deepEqual(sameOrigin.target.scope, localScope);
+});

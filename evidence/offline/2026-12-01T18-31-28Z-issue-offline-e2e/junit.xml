@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="vinyl-qa-agent" tests="2" failures="0" skipped="0" time="1.73">
+  <testsuite name="Issue #offline-e2e: Product page and add-to-cart confirmation" tests="2" failures="0" skipped="0" time="1.73">
+    <testcase classname="AC.AC-1" name="The product page shows the record title and artist." time="0">
+    </testcase>
+    <testcase classname="AC.AC-2" name="Adding a record shows a confirmation that names it." time="0">
+    </testcase>
+  </testsuite>
+</testsuites>

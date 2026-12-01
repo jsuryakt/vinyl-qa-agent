@@ -1,0 +1,293 @@
+{
+  "runId": "2026-12-01T18-31-28Z-issue-offline-e2e",
+  "meta": {
+    "runId": "2026-12-01T18-31-28Z-issue-offline-e2e",
+    "startedAt": "2026-12-01T18:31:28.055Z",
+    "ticketId": "offline-e2e",
+    "ticketTitle": "Product page and add-to-cart confirmation",
+    "targetUrl": "http://localhost:4397",
+    "provider": "openai",
+    "model": "gpt-4.1",
+    "judgeModel": "gpt-4.1",
+    "nodeVersion": "v25.9.0",
+    "platform": "darwin/arm64"
+  },
+  "ticket": {
+    "id": "offline-e2e",
+    "title": "Product page and add-to-cart confirmation",
+    "body": "Opening a record must show its title and artist.\nAdding a record to the cart must show a confirmation that names the record.",
+    "labels": [
+      "ready-for-qa"
+    ],
+    "testData": {}
+  },
+  "spec": {
+    "featureTitle": "Product page and cart",
+    "userStory": "As a shopper I want to open a record and add it to my cart with clear feedback.",
+    "acceptanceCriteria": [
+      {
+        "id": "AC-1",
+        "statement": "The product page shows the record title and artist.",
+        "sourceQuote": "Opening a record must show its title and artist",
+        "verification": "ui-observation"
+      },
+      {
+        "id": "AC-2",
+        "statement": "Adding a record shows a confirmation that names it.",
+        "sourceQuote": "must show a confirmation that names the record",
+        "verification": "ui-observation"
+      }
+    ],
+    "outOfScope": [],
+    "testData": {}
+  },
+  "plan": {
+    "scenarios": [
+      {
+        "id": "S1",
+        "title": "Open a record and add it to the cart",
+        "acIds": [
+          "AC-1",
+          "AC-2"
+        ],
+        "rationale": "One product-page journey covers both criteria.",
+        "startPath": "/",
+        "steps": [
+          {
+            "intent": "open a record from the catalog",
+            "expectedObservation": "the product page shows its title and artist"
+          },
+          {
+            "intent": "add the record to the cart",
+            "expectedObservation": "a confirmation names the record"
+          }
+        ]
+      }
+    ],
+    "coverageNotes": "Single journey."
+  },
+  "verdict": {
+    "status": "PASS",
+    "acVerdicts": [
+      {
+        "acId": "AC-1",
+        "statement": "The product page shows the record title and artist.",
+        "status": "PASS",
+        "judgeStatus": "PASS",
+        "evidenceQuote": "Kind of Blue",
+        "evidenceVerified": true,
+        "evidenceSource": "judge quote (in transcript)",
+        "reasoning": "The product page names the record."
+      },
+      {
+        "acId": "AC-2",
+        "statement": "Adding a record shows a confirmation that names it.",
+        "status": "PASS",
+        "judgeStatus": "PASS",
+        "evidenceQuote": "Added 1 × Kind of Blue to your cart.",
+        "evidenceVerified": true,
+        "evidenceSource": "judge quote (in transcript)",
+        "reasoning": "The confirmation names the record and quantity."
+      }
+    ],
+    "failureCategory": "NONE",
+    "suspectedArea": "",
+    "reproSteps": [],
+    "summary": "Both criteria are supported by the transcript.",
+    "healedScenarios": []
+  },
+  "judge": {
+    "acResults": [
+      {
+        "acId": "AC-1",
+        "status": "PASS",
+        "evidenceQuote": "Kind of Blue",
+        "reasoning": "The product page names the record."
+      },
+      {
+        "acId": "AC-2",
+        "status": "PASS",
+        "evidenceQuote": "Added 1 × Kind of Blue to your cart.",
+        "reasoning": "The confirmation names the record and quantity."
+      }
+    ],
+    "failureCategory": "NONE",
+    "suspectedArea": "",
+    "reproSteps": [],
+    "summary": "Both criteria are supported by the transcript.",
+    "raw": {
+      "acResults": [
+        {
+          "acId": "AC-1",
+          "status": "PASS",
+          "evidenceQuote": "Kind of Blue",
+          "reasoning": "The product page names the record."
+        },
+        {
+          "acId": "AC-2",
+          "status": "PASS",
+          "evidenceQuote": "Added 1 × Kind of Blue to your cart.",
+          "reasoning": "The confirmation names the record and quantity."
+        }
+      ],
+      "failureCategory": "NONE",
+      "suspectedArea": "",
+      "reproSteps": [],
+      "summary": "Both criteria are supported by the transcript."
+    }
+  },
+  "findings": [
+    {
+      "acId": "AC-1",
+      "claimedStatus": "PASS",
+      "quote": "Kind of Blue",
+      "verified": true,
+      "weak": false,
+      "context": "…in stock - listitem [ref=e57]: - article [ref=e58]: - link \"kind of blue by miles davis\" [ref=e59] [cursor=pointer]: - /url: /produc…",
+      "reason": "Quote found verbatim in the recorded browser output."
+    },
+    {
+      "acId": "AC-2",
+      "claimedStatus": "PASS",
+      "quote": "Added 1 × Kind of Blue to your cart.",
+      "verified": true,
+      "weak": false,
+      "context": "… a classic. none of them are for sale. - status [ref=e188]: added 1 × kind of blue to your cart. ```…",
+      "reason": "Quote found verbatim in the recorded browser output."
+    }
+  ],
+  "gif": {
+    "ok": true,
+    "bytes": 380273
+  },
+  "runs": [
+    {
+      "scenarioId": "S1",
+      "outcome": "completed",
+      "abortReason": null,
+      "attempt": 1,
+      "durationMs": 1729,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "finish": {
+        "outcome": "completed",
+        "summary": "Opened Kind of Blue and added one copy to the cart.",
+        "observations": [
+          {
+            "acId": "AC-1",
+            "status": "PASS",
+            "evidenceQuote": "Kind of Blue",
+            "note": "The product page names the record."
+          },
+          {
+            "acId": "AC-2",
+            "status": "PASS",
+            "evidenceQuote": "Added 1 × Kind of Blue to your cart.",
+            "note": "The confirmation names the record and quantity."
+          }
+        ],
+        "blockers": []
+      },
+      "steps": [
+        {
+          "index": 0,
+          "text": "Open the catalog.",
+          "toolCalls": [
+            {
+              "id": "browser_navigate-0",
+              "name": "browser_navigate",
+              "args": {
+                "url": "http://localhost:4397"
+              }
+            }
+          ],
+          "toolResults": [
+            {
+              "name": "browser_navigate",
+              "isError": false,
+              "output": "### Ran Playwright code\n```js\nawait page.goto('http://localhost:4397');\n```\n### Page\n- Page URL: http://localhost:4397/\n- Page Title: Vinyl Vault — records worth keeping\n\n### Page state after this action (auto-captured accessibility tree)\n### Page\n- Page URL: http://localhost:4397/\n- Page Title: Vinyl Vault — records worth keeping\n### Snapshot\n```yaml\n- generic [active] [ref=e1]:\n  - link \"Skip to content\" [ref=e2] [cursor=pointer]:\n    - /url: \"#main\"\n  - banner [ref=e3]:\n    - link \"Vinyl Vault\" [ref=e4] [cursor=pointer]:\n      - /url: /\n    - navigation \"Main\" [ref=e7]:\n      - link \"Catalog\" [ref=e8] [cursor=pointer]:\n        - /url: /\n      - link \"Cart 0 items in cart\" [ref=e9] [cursor=pointer]:\n        - /url: /cart\n        - text: Cart\n        - generic \"0 items in cart\" [ref=e10]: \"0\"\n  - main [ref=e11]:\n    - generic [ref=e12]:\n      - generic [ref=e13]:\n        - paragraph [ref=e14]: Est. 2019 · 1,200 pressings · one listening room\n        - heading [level=1] [ref=e15]:\n          - text: Records worth\n          - emphasis [ref=e16]: keeping.\n        - paragraph [ref=e17]: Jazz, soul, and the records your parents refused to throw away. Every sleeve is graded by hand, every pressing is played before it hits the shelf.\n        - generic [ref=e18]:\n          - link \"Browse the crates\" [ref=e19] [cursor=pointer]:\n            - /url: \"#catalog\"\n          - link \"View cart\" [ref=e20] [cursor=pointer]:\n            - /url: /cart\n      - complementary \"Now spinning\" [ref=e21]:\n        - paragraph [ref=e22]: Now spinning\n        - generic [aria-hidden] [ref=e23]:\n          - generic [ref=e25]: BT\n          - generic [ref=e26]: \"1958\"\n        - paragraph [ref=e27]: Blue Train\n        - paragraph [ref=e28]: John Coltrane · 1958\n        - link \"Listen to the details →\" [ref=e29] [cursor=pointer]:\n          - /url: /product/blue-train\n    - region \"The crates\" [ref=e30]:\n      - generic [ref=e31]:\n        - heading \"The crates\" [level=2] [ref=e32]\n        - paragraph [r"
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "text": "Open Kind of Blue.",
+          "toolCalls": [
+            {
+              "id": "browser_click-1",
+              "name": "browser_click",
+              "args": {
+                "target": "e59",
+                "element": "Kind of Blue product link"
+              }
+            }
+          ],
+          "toolResults": [
+            {
+              "name": "browser_click",
+              "isError": false,
+              "output": "### Ran Playwright code\n```js\nawait page.getByRole('link', { name: 'Kind of Blue by Miles Davis' }).click();\n```\n### Page\n- Page URL: http://localhost:4397/product/kind-of-blue\n- Page Title: Kind of Blue · Vinyl Vault\n\n### Page state after this action (auto-captured accessibility tree)\n### Page\n- Page URL: http://localhost:4397/product/kind-of-blue\n- Page Title: Kind of Blue · Vinyl Vault\n### Snapshot\n```yaml\n- generic [active] [ref=e1]:\n  - link \"Skip to content\" [ref=e2] [cursor=pointer]:\n    - /url: \"#main\"\n  - banner [ref=e3]:\n    - link \"Vinyl Vault\" [ref=e4] [cursor=pointer]:\n      - /url: /\n    - navigation \"Main\" [ref=e7]:\n      - link \"Catalog\" [ref=e8] [cursor=pointer]:\n        - /url: /\n      - link \"Cart 0 items in cart\" [ref=e9] [cursor=pointer]:\n        - /url: /cart\n        - text: Cart\n        - generic \"0 items in cart\" [ref=e10]: \"0\"\n  - main [ref=e11]:\n    - navigation \"Breadcrumb\" [ref=e151]:\n      - link \"Catalog\" [ref=e152] [cursor=pointer]:\n        - /url: /\n      - generic [aria-hidden] [ref=e153]: /\n      - generic [ref=e154]: Kind of Blue\n    - generic [ref=e155]:\n      - generic [aria-hidden] [ref=e157]:\n        - generic [ref=e159]: KB\n        - generic [ref=e160]: \"1959\"\n      - generic [ref=e161]:\n        - paragraph [ref=e162]: Modal jazz · 1959\n        - heading \"Kind of Blue\" [level=1] [ref=e163]\n        - paragraph [ref=e164]: Miles Davis\n        - paragraph [ref=e165]: Recorded in two sessions, argued about for six decades. Still the best-selling jazz record.\n        - generic [ref=e166]:\n          - generic [ref=e167]:\n            - term [ref=e168]: Format\n            - definition [ref=e169]: 180g vinyl LP\n          - generic [ref=e170]:\n            - term [ref=e171]: Condition\n            - definition [ref=e172]: Near mint sleeve\n          - generic [ref=e173]:\n            - term [ref=e174]: Availability\n            - definition [ref=e175]: In stock 9 left\n        - generic [ref=e176]:\n          - paragraph [ref=e177]: $28.00\n   "
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "text": "Add the record to the cart.",
+          "toolCalls": [
+            {
+              "id": "browser_click-2",
+              "name": "browser_click",
+              "args": {
+                "target": "e182",
+                "element": "Add to cart button"
+              }
+            }
+          ],
+          "toolResults": [
+            {
+              "name": "browser_click",
+              "isError": false,
+              "output": "### Ran Playwright code\n```js\nawait page.getByRole('button', { name: 'Add to cart' }).click();\n```\n\n### Page state after this action (auto-captured accessibility tree)\n### Page\n- Page URL: http://localhost:4397/product/kind-of-blue\n- Page Title: Kind of Blue · Vinyl Vault\n### Snapshot\n```yaml\n- generic [ref=e1]:\n  - link \"Skip to content\" [ref=e2] [cursor=pointer]:\n    - /url: \"#main\"\n  - banner [ref=e3]:\n    - link \"Vinyl Vault\" [ref=e4] [cursor=pointer]:\n      - /url: /\n    - navigation \"Main\" [ref=e7]:\n      - link \"Catalog\" [ref=e8] [cursor=pointer]:\n        - /url: /\n      - link \"Cart 1 item in cart\" [ref=e186] [cursor=pointer]:\n        - /url: /cart\n        - text: Cart\n        - generic \"1 item in cart\" [ref=e187]: \"1\"\n  - main [ref=e11]:\n    - navigation \"Breadcrumb\" [ref=e151]:\n      - link \"Catalog\" [ref=e152] [cursor=pointer]:\n        - /url: /\n      - generic [aria-hidden] [ref=e153]: /\n      - generic [ref=e154]: Kind of Blue\n    - generic [ref=e155]:\n      - generic [aria-hidden] [ref=e157]:\n        - generic [ref=e159]: KB\n        - generic [ref=e160]: \"1959\"\n      - generic [ref=e161]:\n        - paragraph [ref=e162]: Modal jazz · 1959\n        - heading \"Kind of Blue\" [level=1] [ref=e163]\n        - paragraph [ref=e164]: Miles Davis\n        - paragraph [ref=e165]: Recorded in two sessions, argued about for six decades. Still the best-selling jazz record.\n        - generic [ref=e166]:\n          - generic [ref=e167]:\n            - term [ref=e168]: Format\n            - definition [ref=e169]: 180g vinyl LP\n          - generic [ref=e170]:\n            - term [ref=e171]: Condition\n            - definition [ref=e172]: Near mint sleeve\n          - generic [ref=e173]:\n            - term [ref=e174]: Availability\n            - definition [ref=e175]: In stock 9 left\n        - generic [ref=e176]:\n          - paragraph [ref=e177]: $28.00\n          - group \"Quantity\" [ref=e178]:\n            - button \"Decrease quantity\" [ref=e179] [cursor=pointer]: −\n            - sta"
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "text": "Finish the scenario.",
+          "toolCalls": [
+            {
+              "id": "finish_scenario-3",
+              "name": "finish_scenario",
+              "args": {
+                "outcome": "completed",
+                "summary": "Opened Kind of Blue and added one copy to the cart.",
+                "observations": [
+                  {
+                    "acId": "AC-1",
+                    "status": "PASS",
+                    "evidenceQuote": "Kind of Blue",
+                    "note": "The product page names the record."
+                  },
+                  {
+                    "acId": "AC-2",
+                    "status": "PASS",
+                    "evidenceQuote": "Added 1 × Kind of Blue to your cart.",
+                    "note": "The confirmation names the record and quantity."
+                  }
+                ],
+                "blockers": []
+              }
+            }
+          ],
+          "toolResults": [
+            {
+              "name": "finish_scenario",
+              "isError": false,
+              "output": "Observations recorded. The verifier will now evaluate them against the transcript."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

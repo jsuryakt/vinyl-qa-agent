@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="vinyl-qa-agent" tests="3" failures="0" skipped="1" time="9.62">
+  <testsuite name="Issue #104: Add to cart from the product page" tests="3" failures="0" skipped="1" time="9.62">
+    <testcase classname="AC.AC-1" name="When a user opens a record from the catalog, the product page displays the record&apos;s title, artist, and price." time="0">
+    </testcase>
+    <testcase classname="AC.AC-2" name="When the add-to-cart control is activated on the product page, the record is added to the cart and the shopper receives a confirmation of the addition." time="0">
+    </testcase>
+    <testcase classname="AC.AC-3" name="The cart page lists the added record and displays a total greater than zero." time="0">
+      <skipped message="The transcript does not contain a direct quote or snapshot line showing the cart page listing &apos;Blue Train&apos; or displaying a total greater than zero. The executor&apos;s claim is not supported by a verbatim quote in the evidence, so this criterion cannot be verified." />
+    </testcase>
+  </testsuite>
+</testsuites>

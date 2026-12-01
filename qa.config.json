@@ -1,0 +1,37 @@
+{
+  "target": {
+    "baseUrl": "http://localhost:4321",
+    "scope": ["/", "/product/", "/cart", "/checkout", "/confirmation"],
+    "testData": {}
+  },
+  "llm": {
+    "provider": "openai",
+    "model": "gpt-4.1",
+    "judgeModel": "gpt-4.1",
+    "temperature": 0.1,
+    "maxOutputTokens": 3000,
+    "vision": false
+  },
+  "limits": {
+    "maxStepsPerScenario": 36,
+    "maxScenarioSeconds": 300,
+    "maxScenarios": 4,
+    "maxRepeats": 3,
+    "maxSnapshotChars": 7000,
+    "maxToolErrors": 3
+  },
+  "browser": {
+    "headless": true,
+    "viewport": "1280x800"
+  },
+  "evidence": {
+    "dir": "evidence",
+    "gif": true,
+    "screenshots": true
+  },
+  "github": {
+    "source": "local",
+    "comment": false
+  },
+  "heal": false
+}

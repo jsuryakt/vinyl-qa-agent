@@ -1,0 +1,13 @@
+{
+  "runId": "2026-12-01T18-36-19Z-issue-104",
+  "startedAt": "2026-12-01T18:36:19.890Z",
+  "ticketId": "104",
+  "ticketTitle": "Add to cart from the product page",
+  "targetUrl": "http://localhost:4321/?demo=relabel",
+  "provider": "openai",
+  "model": "gpt-4.1",
+  "judgeModel": "gpt-4.1",
+  "demoMode": "relabel",
+  "nodeVersion": "v25.9.0",
+  "platform": "darwin/arm64"
+}

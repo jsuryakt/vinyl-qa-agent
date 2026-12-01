@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.local
+
+# Agent scratch / probe artifacts
+.tmp/
+.playwright-mcp/
+
+# OS noise
+.DS_Store
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# npm
+npm-debug.log*

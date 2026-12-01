@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="vinyl-qa-agent" tests="3" failures="0" skipped="3" time="2.85">
+  <testsuite name="Issue #104: Add to cart from the product page" tests="3" failures="0" skipped="3" time="2.85">
+    <testcase classname="AC.AC-1" name="When a record is opened from the catalog, the product page displays the record&apos;s title, artist, and price." time="0">
+      <skipped message="The application could not be reached due to a connection error, so there is no evidence regarding the display of the record&apos;s title, artist, or price on the product page." />
+    </testcase>
+    <testcase classname="AC.AC-2" name="When the add-to-cart control is activated on the product page, the record is added to the cart and the shopper receives a confirmation of the addition." time="0">
+      <skipped message="No steps could be executed to add a record to the cart or observe any confirmation, so there is no evidence for this criterion." />
+    </testcase>
+    <testcase classname="AC.AC-3" name="The cart page lists the added record and displays a total greater than zero." time="0">
+      <skipped message="The cart page could not be reached or observed, so there is no evidence regarding the listing of the added record or the cart total." />
+    </testcase>
+  </testsuite>
+</testsuites>

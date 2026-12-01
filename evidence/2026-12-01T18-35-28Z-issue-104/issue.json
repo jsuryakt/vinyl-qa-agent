@@ -1,0 +1,13 @@
+{
+  "id": "104",
+  "title": "Add to cart from the product page",
+  "body": "## Context\n\nWe renamed some shopper-facing copy after usability testing. The cart flow\nitself is unchanged, but the language moved from \"cart\" to \"basket\" in the\nstorefront. QA needs to confirm the buy path still works end to end without\nrelying on the old copy.\n\n## User story\n\nAs a shopper, I want to open a record from the catalog and add it to my basket,\nso that I can buy it.\n\n## Acceptance criteria\n\n- **AC-1** — Opening a record from the catalog must show that record's product page with its title, artist, and price.\n- **AC-2** — Activating the add-to-cart control on the product page must add the record to the cart and confirm the addition to the shopper.\n- **AC-3** — The cart page must list the added record and show a total greater than zero.\n\n## Notes\n\n- Copy may differ from older screenshots; test the behaviour, not the wording.\n- No login is required.",
+  "labels": [
+    "ready-for-qa",
+    "feature",
+    "cart"
+  ],
+  "targetUrl": "http://localhost:4321",
+  "demoMode": "relabel",
+  "testData": {}
+}
