@@ -40,16 +40,19 @@ The CLI and demo both call [`runAgent()`](src/agent/orchestrator.ts). Follow the
 
 ## Tech stack
 
-| Technology | Why it fits this repo |
-| --- | --- |
-| Node.js 22+, TypeScript, and `tsx` | Node runs the CLI, scripts, and demo server. TypeScript checks the contracts shared by the agent phases, and `tsx` runs that source directly during development. |
-| npm and `dotenv` | `npm ci` installs dependencies from the same lockfile in development and CI. `dotenv` lets local runs load credentials and settings from `.env`. |
-| Vercel AI SDK and provider adapters | One interface handles structured model output and tool calls across providers. The scripted tests use the same agent-facing interface without calling a hosted model. |
-| Zod | Runtime schemas check data at boundaries such as issue ingestion, plans, and judge responses. The same schemas provide TypeScript types. |
-| Playwright MCP and Google Chrome | The Model Context Protocol (MCP) exposes browser actions and accessibility snapshots as tools. The executor can find controls by the roles and names visible in the current UI, including when copy changes. |
-| GitHub REST API and GitHub Actions | GitHub supplies the issue and its current labels. Actions turns the label change into a repeatable QA run and keeps its report and artifacts with the job. |
-| HTML, CSS, vanilla JavaScript, and Node’s HTTP server | The bundled storefront needs only one process. A fixed catalog and selectable demo modes make it easy to repeat scenarios locally. |
-| Node’s test runner and a scripted-model browser check | Unit tests exercise deterministic logic, while the browser check covers the path from live UI observations to verified evidence without a model API call. |
+| Area | What we use | Why we chose it |
+| --- | --- | --- |
+| Agent implementation | TypeScript on Node.js 22+, with npm and `tsx` | TypeScript checks the data passed between agent phases. `tsx` runs the CLI directly from source, and `npm ci` installs dependencies from the same lockfile locally and in CI. |
+| AI and orchestration | OpenAI models through the Vercel AI SDK | The SDK provides one interface for structured outputs and tool calls. Separate model calls plan the tests, drive the browser, and evaluate the observations against the acceptance criteria. Provider adapters make it possible to change models while reusing the same pipeline. |
+| Browser automation | Playwright MCP, the Model Context Protocol SDK, and Google Chrome in headless mode by default | The MCP SDK connects the agent to Playwright’s browser tools. Accessibility snapshots let the executor find controls by role and accessible name using the current page. The basket demo shows how this works when a control’s wording changes. |
+| GitHub integration and CI | GitHub Issues, GitHub REST API, and GitHub Actions on Ubuntu 24.04 with Node.js 24 | The issue body holds the acceptance criteria, and the API fetches them along with the current labels. Applying `ready-for-qa` starts the workflow, which publishes the verdict and uploads the evidence as a downloadable artifact. |
+| Validation and configuration | Zod and `dotenv` | Zod checks structured data at runtime, including plans and judge responses, and supplies the corresponding TypeScript types. `dotenv` lets local runs load credentials and configuration from `.env`. |
+| Test applications | Vinyl Vault, built with HTML, CSS, vanilla JavaScript, and Node’s built-in HTTP server, plus SauceDemo for public checkout | Vinyl Vault runs in one process with a fixed catalog and selectable demo modes, so local scenarios are easy to reproduce. SauceDemo exercises the same agent on a second storefront. |
+| Implementation tests and evidence | Node’s built-in test runner, a scripted-model Playwright MCP end-to-end check, and Markdown reports, JSONL logs, and PNG screenshots | Unit tests check deterministic logic. The end-to-end check exercises real Chrome with repeatable model responses. The report gives the verdict, the log lets reviewers trace cited observations, and screenshots show the UI at captured steps. |
+
+The recorded out-of-stock and SauceDemo runs used **OpenAI GPT-4.1** for execution and judging. The recorded basket run used **GPT-4o** for those phases. [Recorded runs](evidence/README.md)
+
+The current OpenAI default for planning, execution, and judging is `gpt-6.2-sol`. [Model selection and overrides](#choose-models)
 
 ## Repository map
 
