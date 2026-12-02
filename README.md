@@ -1,6 +1,8 @@
 # Vinyl QA Agent
 
-Vinyl QA Agent reads the acceptance criteria of a Ready for QA issue, generates test scenarios with an LLM, runs them through Playwright MCP, and writes a verdict backed by browser observations.
+Vinyl QA Agent turns the numbered acceptance criteria in a Ready for QA issue into browser tests. A large language model (LLM) plans and runs the scenarios, and a separate judging call evaluates what the browser observed. The agent checks the judge’s evidence references and writes a verdict you can audit.
+
+Vinyl Vault is the fictional record shop bundled with the repo. It gives the agent a repeatable target with both working behavior and deliberately seeded bugs.
 
 ## Quick start
 
@@ -16,6 +18,53 @@ npm run demo
 The demo starts Vinyl Vault on a free local port and simulates applying the `ready-for-qa` label to two issue fixtures. **#104 should PASS** after finding the renamed basket control. **#103 should FAIL** because an out-of-stock record can be added. The demo succeeds when both results match those expectations.
 
 Run the agent against the public SauceDemo sample app with `npm run demo -- --only 900`. Add `--external` to run it after the two local scenarios.
+
+For a first run without a model API key, install the dependencies and run `npm run e2e:offline`. It starts Vinyl Vault, drives real Chrome with a scripted model, and prints the path to the report. You can also inspect [recorded runs](evidence/README.md) without installing anything.
+
+## Where the code starts
+
+| What you run | Entry point | What it does |
+| --- | --- | --- |
+| `npm run qa` | [`src/cli.ts`](src/cli.ts) | Parses flags, resolves settings in [`src/config.ts`](src/config.ts), and loads a Markdown fixture or a GitHub issue. |
+| `npm run demo` | [`scripts/demo.ts`](scripts/demo.ts) | Starts Vinyl Vault when needed, runs the selected sample issues, and checks their expected verdicts. |
+| Applying `ready-for-qa` on GitHub | [`ready-for-qa.yml`](.github/workflows/ready-for-qa.yml) | Chooses the target from issue labels, calls `npm run qa`, and publishes the evidence. |
+| `npm run app` | [`apps/vinyl-vault/server.mjs`](apps/vinyl-vault/server.mjs) | Serves the demo storefront so you can inspect it in a browser. |
+
+The CLI and demo both call [`runAgent()`](src/agent/orchestrator.ts). Follow the [agent walkthrough](src/agent/README.md) for the files behind each step.
+
+1. **Read the issue.** The agent checks for `ready-for-qa` and extracts criteria such as `AC-1` from the issue body. Local fixtures get the label in memory.
+2. **Plan the test.** The planner groups criteria into user journeys. Code checks that every criterion is covered and that steps describe what to do and observe. A dry run stops here and writes `plan.md`.
+3. **Exercise the UI.** Each scenario starts with an isolated browser session. The executor uses accessibility snapshots to find current controls and records what happens after its actions.
+4. **Judge and verify.** The judge proposes a result per criterion and cites specific observation lines. Code checks that each citation comes from a completed scenario covering that criterion. The run is **FAIL** if any criterion has a verified failure and **PASS** if every criterion has a verified pass. Otherwise, it is **BLOCKED**. With `--heal`, scenarios covering unresolved criteria can get one retry after a blocked verdict.
+5. **Write evidence.** The agent produces a Markdown report, a JSONL event log, and screenshots. Open the report first and follow a criterion’s citations to the matching observations.
+
+## Tech stack
+
+| Technology | Why it fits this repo |
+| --- | --- |
+| Node.js 22+, TypeScript, and `tsx` | Node runs the CLI, scripts, and demo server. TypeScript checks the contracts shared by the agent phases, and `tsx` runs that source directly during development. |
+| npm and `dotenv` | `npm ci` installs dependencies from the same lockfile in development and CI. `dotenv` lets local runs load credentials and settings from `.env`. |
+| Vercel AI SDK and provider adapters | One interface handles structured model output and tool calls across providers. The scripted tests use the same agent-facing interface without calling a hosted model. |
+| Zod | Runtime schemas check data at boundaries such as issue ingestion, plans, and judge responses. The same schemas provide TypeScript types. |
+| Playwright MCP and Google Chrome | The Model Context Protocol (MCP) exposes browser actions and accessibility snapshots as tools. The executor can find controls by the roles and names visible in the current UI, including when copy changes. |
+| GitHub REST API and GitHub Actions | GitHub supplies the issue and its current labels. Actions turns the label change into a repeatable QA run and keeps its report and artifacts with the job. |
+| HTML, CSS, vanilla JavaScript, and Node’s HTTP server | The bundled storefront needs only one process. A fixed catalog and selectable demo modes make it easy to repeat scenarios locally. |
+| Node’s test runner and a scripted-model browser check | Unit tests exercise deterministic logic, while the browser check covers the path from live UI observations to verified evidence without a model API call. |
+
+## Repository map
+
+| Folder | What you’ll find |
+| --- | --- |
+| [`src/`](src/README.md) | CLI, configuration, schemas, and the QA pipeline. Start with [`src/agent/`](src/agent/README.md) to follow the model and browser phases. |
+| [`apps/`](apps/README.md) | Vinyl Vault, the local storefront under test. |
+| [`scripts/`](scripts/README.md) | The bundled demo, local app launcher, and offline end-to-end check. |
+| [`fixtures/`](fixtures/README.md) | Sample issues with acceptance criteria, target settings, and demo data. |
+| [`tests/`](tests/README.md) | Unit tests for parsing, validation, orchestration, and reporting. |
+| [`evidence/`](evidence/README.md) | Recorded examples and the default location for new run artifacts. |
+| [`.github/`](.github/README.md) | GitHub Actions configuration for the Ready for QA flow. |
+| [`.vscode/`](.vscode/README.md) | Optional editor settings. |
+
+Start with [the scenario map](SCENARIOS.md) to see what each fixture checks, [the test plan](TEST_PLAN.md) for the verification rules, or [`AGENTS.md`](AGENTS.md) for guidance on changing the repo.
 
 ## Run automatically on GitHub
 
