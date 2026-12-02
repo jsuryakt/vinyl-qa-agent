@@ -12,11 +12,10 @@
  *      relabel      → "Add to cart" becomes "Add to basket" (self-healing demo)
  */
 
-const MODE = (() => {
-  const fromServer = typeof window.__DEMO_MODE__ === 'string' ? window.__DEMO_MODE__ : 'baseline';
-  if (fromServer !== 'baseline') sessionStorage.setItem('vv.demo', fromServer);
-  return sessionStorage.getItem('vv.demo') ?? fromServer;
-})();
+const MODE = window.__DEMO_MODE__ ?? 'baseline';
+const DEMO_QUERY = MODE !== 'baseline' || new URLSearchParams(location.search).get('demo') === 'baseline'
+  ? `?demo=${MODE}`
+  : '';
 
 const BUG_OOS = MODE === 'bug-oos';
 const BUG_QTY = MODE === 'bug-quantity';
@@ -148,7 +147,7 @@ const cart = {
     try {
       const raw = sessionStorage.getItem('vv.cart');
       const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed.filter((i) => productOf(i.slug)) : [];
+      return Array.isArray(parsed) ? parsed.filter((i) => isPurchasable(productOf(i.slug))) : [];
     } catch {
       return [];
     }
@@ -172,6 +171,10 @@ const promo = {
 };
 
 const productOf = (slug) => PRODUCTS.find((p) => p.slug === slug);
+
+function isPurchasable(product) {
+  return product !== undefined && (product.inStock || BUG_OOS);
+}
 
 function cartItems() {
   return cart.read().map((item) => {
@@ -247,7 +250,7 @@ function renderCatalog() {
         </p>
         <div class="hero-actions">
           <a class="button button-solid" href="#catalog" data-scroll-to="catalog">Browse the crates</a>
-          <a class="button button-quiet" href="/cart" data-link>View ${LABELS.cart.toLowerCase()}</a>
+          <a class="button button-quiet" href="${routeUrl('/cart')}" data-link>View ${LABELS.cart.toLowerCase()}</a>
         </div>
       </div>
       <aside class="hero-card" aria-label="Now spinning">
@@ -255,7 +258,7 @@ function renderCatalog() {
         ${cover(PRODUCTS[0], 'hero')}
         <p class="hero-card-title">${PRODUCTS[0].title}</p>
         <p class="muted">${PRODUCTS[0].artist} · ${PRODUCTS[0].year}</p>
-        <a class="text-link" href="/product/${PRODUCTS[0].slug}" data-link>Listen to the details →</a>
+        <a class="text-link" href="${routeUrl(`/product/${PRODUCTS[0].slug}`)}" data-link>Listen to the details →</a>
       </aside>
     </section>
 
@@ -314,7 +317,7 @@ function renderResults(query) {
       (p) => `
       <li>
         <article class="record">
-          <a class="record-link" href="/product/${p.slug}" data-link aria-label="${p.title} by ${p.artist}">
+          <a class="record-link" href="${routeUrl(`/product/${p.slug}`)}" data-link aria-label="${p.title} by ${p.artist}">
             ${cover(p)}
             <div class="record-meta">
               <h3>${p.title}</h3>
@@ -336,12 +339,12 @@ function renderProduct(slug) {
   if (!product) return renderNotFound();
   setTitle(product.title);
 
-  const available = product.inStock || BUG_OOS;
+  const available = isPurchasable(product);
   const maxQty = Math.min(MAX_QTY, product.stock || MAX_QTY);
 
   app.innerHTML = `
     <nav class="crumbs" aria-label="Breadcrumb">
-      <a href="/" data-link>Catalog</a><span aria-hidden="true">/</span>
+      <a href="${routeUrl('/')}" data-link>Catalog</a><span aria-hidden="true">/</span>
       <span aria-current="page">${product.title}</span>
     </nav>
 
@@ -381,7 +384,7 @@ function renderProduct(slug) {
         </div>
 
         <p class="product-cart-link">
-          <a class="text-link" href="/cart" data-link>Go to ${LABELS.cart.toLowerCase()} →</a>
+          <a class="text-link" href="${routeUrl('/cart')}" data-link>Go to ${LABELS.cart.toLowerCase()} →</a>
         </p>
       </div>
     </section>`;
@@ -427,7 +430,7 @@ function renderCart() {
         <p class="eyebrow">Nothing here yet</p>
         <h1>${LABELS.emptyCart}</h1>
         <p class="lede">The crates are full. Start with something on the shelf.</p>
-        <a class="button button-solid" href="/" data-link>Browse the catalog</a>
+        <a class="button button-solid" href="${routeUrl('/')}" data-link>Browse the catalog</a>
       </section>`;
     updateChrome();
     return;
@@ -438,7 +441,7 @@ function renderCart() {
 
   app.innerHTML = `
     <nav class="crumbs" aria-label="Breadcrumb">
-      <a href="/" data-link>Catalog</a><span aria-hidden="true">/</span>
+      <a href="${routeUrl('/')}" data-link>Catalog</a><span aria-hidden="true">/</span>
       <span aria-current="page">${LABELS.cartTitle}</span>
     </nav>
 
@@ -471,11 +474,11 @@ function renderCart() {
             .map(
               ({ product, qty, lineTotal }) => `
             <li class="cart-row">
-              <a href="/product/${product.slug}" data-link aria-label="${product.title} by ${product.artist}">
+              <a href="${routeUrl(`/product/${product.slug}`)}" data-link aria-label="${product.title} by ${product.artist}">
                 ${cover(product, 'thumb')}
               </a>
               <div class="cart-item-copy">
-                <h2><a href="/product/${product.slug}" data-link>${product.title}</a></h2>
+                <h2><a href="${routeUrl(`/product/${product.slug}`)}" data-link>${product.title}</a></h2>
                 <p class="muted">${product.artist} · ${product.year}</p>
                 <p class="muted">${money(product.price)} each</p>
                 <div class="cart-item-actions">
@@ -496,7 +499,7 @@ function renderCart() {
             .join('')}
         </ul>
 
-        <a class="text-link" href="/" data-link>← Continue shopping</a>
+        <a class="text-link" href="${routeUrl('/')}" data-link>← Continue shopping</a>
       </div>
 
       <aside class="summary" aria-labelledby="summary-heading">
@@ -529,7 +532,7 @@ function renderCart() {
           <div class="grand"><dt>Total</dt><dd data-total>${money(total)}</dd></div>
         </dl>
 
-        <a class="button button-solid button-wide" href="/checkout" data-link>Checkout</a>
+        <a class="button button-solid button-wide" href="${routeUrl('/checkout')}" data-link>Checkout</a>
         <p class="hint">Taxes calculated at the counter. This is a demo shop.</p>
       </aside>
     </section>`;
@@ -587,14 +590,14 @@ function renderCheckout() {
   setTitle('Checkout');
   const { items, subtotal, discount, shipping, total } = pricing();
   if (items.length === 0) {
-    location.replace('/cart');
+    location.replace(routeUrl('/cart'));
     return;
   }
 
   app.innerHTML = `
     <nav class="crumbs" aria-label="Breadcrumb">
-      <a href="/" data-link>Catalog</a><span aria-hidden="true">/</span>
-      <a href="/cart" data-link>${LABELS.cartTitle}</a><span aria-hidden="true">/</span>
+      <a href="${routeUrl('/')}" data-link>Catalog</a><span aria-hidden="true">/</span>
+      <a href="${routeUrl('/cart')}" data-link>${LABELS.cartTitle}</a><span aria-hidden="true">/</span>
       <span aria-current="page">Checkout</span>
     </nav>
 
@@ -737,7 +740,7 @@ function renderCheckout() {
     sessionStorage.setItem('vv.order', JSON.stringify(order));
     cart.clear();
     promo.set(false);
-    navigate('/confirmation');
+    navigate(routeUrl('/confirmation'));
   });
 }
 
@@ -767,7 +770,7 @@ function renderConfirmation() {
     order = null;
   }
   if (!order) {
-    location.replace('/');
+    location.replace(routeUrl('/'));
     return;
   }
 
@@ -804,7 +807,7 @@ function renderConfirmation() {
             <div><dt>Shipping</dt><dd>${order.shipping === 0 ? 'Free' : money(order.shipping)}</dd></div>
             <div class="grand"><dt>Total</dt><dd>${money(order.total)}</dd></div>
           </dl>
-          <a class="button button-quiet button-wide" href="/" data-link>Keep digging</a>
+          <a class="button button-quiet button-wide" href="${routeUrl('/')}" data-link>Keep digging</a>
         </div>
       </div>
     </section>`;
@@ -818,7 +821,7 @@ function renderNotFound() {
       <p class="eyebrow">404</p>
       <h1>That record isn't in the crates</h1>
       <p class="lede">The link may be out of date, or the pressing sold out and moved to the archive.</p>
-      <a class="button button-solid" href="/" data-link>Back to the catalog</a>
+      <a class="button button-solid" href="${routeUrl('/')}" data-link>Back to the catalog</a>
     </section>`;
   updateChrome();
 }
@@ -839,6 +842,10 @@ function toast(message) {
 }
 
 /* --------------------------------------------------------------- router */
+
+function routeUrl(path) {
+  return path + DEMO_QUERY;
+}
 
 function render(pathname) {
   const path = pathname.replace(/\/+$/, '') || '/';
@@ -873,4 +880,7 @@ document.addEventListener('click', (event) => {
 
 window.addEventListener('popstate', () => render(location.pathname));
 
+for (const link of document.querySelectorAll('header a[data-link]')) {
+  link.setAttribute('href', routeUrl(link.getAttribute('href')));
+}
 render(location.pathname);
