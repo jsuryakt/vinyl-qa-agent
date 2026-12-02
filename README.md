@@ -17,7 +17,25 @@ The demo starts Vinyl Vault on a free local port and simulates applying the `rea
 
 Run the agent against the public SauceDemo sample app with `npm run demo -- --only 900`. Add `--external` to run it after the two local scenarios.
 
-## Run an issue
+## Run automatically on GitHub
+
+GitHub Actions runs the agent when someone applies the `ready-for-qa` label to an issue. It fetches the issue and its current labels from GitHub, opens the target in Chrome, and saves the verdict in the workflow summary. The run's **Artifacts** section contains the report, log, and screenshots. For Vinyl Vault, the runner starts the app for the duration of the job.
+
+1. Merge [the workflow](.github/workflows/ready-for-qa.yml) and its code changes into your repository's default branch. [GitHub issue event documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issues)
+2. In the repository, open **Settings → Secrets and variables → Actions → New repository secret** and add `OPENAI_API_KEY`. The workflow uses GitHub's built-in token to read issues. [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
+3. Create an issue and paste the corresponding fixture into its description. Use the fixture's title as the issue title. GitHub assigns the actual issue number. Keep the numbered **Acceptance criteria** and any `testData` frontmatter, which should contain public or synthetic demo values.
+4. Apply an optional target label from the table, then apply `ready-for-qa` last. Open **Actions → Ready for QA** to see the run. To rerun after an edit, remove and reapply `ready-for-qa`.
+
+| Fixture | Target label | Expected verdict |
+| --- | --- | --- |
+| [#103 · Out of stock](fixtures/issues/103-out-of-stock.md) | `qa-bug-oos` | FAIL on AC-2 |
+| [#104 · Basket copy change](fixtures/issues/104-add-to-cart.md) | `qa-relabel` | PASS |
+| [#900 · SauceDemo checkout](fixtures/issues/900-saucedemo-checkout.md) | `qa-saucedemo` | PASS |
+| [#102 · Cart quantities and promo](fixtures/issues/102-cart-quantity.md) | Default target | PASS |
+
+The workflow uses the target labels to select the app and Vinyl Vault mode. It reads the acceptance criteria from the GitHub issue description. A confirmed FAIL or a blocked run marks the Actions job as failed and preserves the evidence.
+
+## Run an issue locally
 
 Copy a fixture into a GitHub issue and keep the numbered criteria format:
 
@@ -28,7 +46,7 @@ Copy a fixture into a GitHub issue and keep the numbered criteria format:
 - **AC-2** — Adding the record shows an on-screen confirmation.
 ```
 
-Apply the `ready-for-qa` label on GitHub, then give the agent the repository, issue number, and test target. The CLI reads the issue and checks the label before planning. Set `GITHUB_TOKEN` in `.env` for private repositories with Issues read access.
+For manual debugging, give the CLI the repository, the number of a GitHub issue labeled `ready-for-qa`, and the test target. Set `GITHUB_TOKEN` in `.env` for private repositories with Issues read access.
 
 ```sh
 npm run qa -- --repo owner/name --issue 42 --target https://www.saucedemo.com
@@ -40,7 +58,7 @@ For a local fixture, start `npm run app` in another terminal and run:
 npm run qa -- --issue fixtures/issues/104-add-to-cart.md --heal --headed
 ```
 
-A local fixture run simulates the RFQA label change. The fixture supplies its target, demo mode, and test data. For a GitHub issue, the operator supplies the target and can choose a Vinyl Vault seed with `--demo-mode bug-oos`.
+A local fixture run simulates the RFQA label change. The fixture supplies its target, demo mode, and test data. For a manual GitHub issue run, set the target on the command line and select a Vinyl Vault mode with `--demo-mode bug-oos` when needed.
 
 CLI exit codes are `0` for PASS or a completed dry run, `1` for FAIL, and `2` for BLOCKED or setup errors. Add `--dry-run` to write a plan without opening Chrome. Run `npm run qa -- --help` for options.
 

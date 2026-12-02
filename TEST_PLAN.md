@@ -7,7 +7,7 @@ RFQA issue → numbered acceptance criteria → LLM plan → Playwright MCP
      → browser observations → independent LLM judge → checked verdict
 ```
 
-1. **Issue and trigger.** The CLI fetches a GitHub issue and checks its `ready-for-qa` label. The demo applies that label to a local issue fixture in memory and immediately starts a run. The run log records the issue, target, and trigger.
+1. **Issue and trigger.** Applying `ready-for-qa` starts the GitHub Actions workflow. It selects the target from issue labels and passes the issue number to the CLI. The CLI fetches the issue and checks its current label. The local demo simulates the label transition in memory. The run log records the issue, target, and trigger.
 2. **Plan.** TypeScript reads the numbered criteria under the issue’s Acceptance criteria heading. The planner proposes the shortest journeys that cover those IDs. Code rejects missing or unknown IDs, selectors, and snapshot references in planned actions. The model can revise a rejected plan up to twice.
 3. **Execute.** Each scenario gets a fresh browser. It opens the configured URL, including any seed query, and uses the page’s accessible roles, names, and current Playwright MCP refs to choose what to do. Mutating actions capture an accessibility snapshot and a screenshot. The executor finishes with a summary or a blocker.
 4. **Verify.** A separate model call reads the criteria and browser observations with numbered lines. It proposes a result per criterion, with one or more citations. TypeScript resolves each line from a successful browser observation at that step in a completed scenario covering the criterion. The report quotes the resolved browser text. Independent judgment assesses whether the cited observations establish the behavior.

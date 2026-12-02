@@ -98,11 +98,21 @@ test('the fixture transition preserves other labels and never edits remote issue
   assert.throws(() => moveFixtureToReady({ ...mockIssue, repo: 'example/repo' }), /on GitHub/);
 });
 
-test('GitHub ingestion keeps the numbered criteria and current RFQA label', async ({ mock }) => {
+test('GitHub ingestion keeps criteria, labels and fixture test data from an issue', async ({ mock }) => {
   mock.method(globalThis, 'fetch', async (url: string) => {
     assert.equal(url, 'https://api.github.com/repos/example/repo/issues/7');
     return Response.json({
-      number: 7, title: mockIssue.title, body: mockIssue.body,
+      number: 7, title: mockIssue.title,
+      body: [
+        '---',
+        'target: https://fixture.example',
+        'demoMode: bug-oos',
+        'testData:',
+        '  postalCode: "94107"',
+        '---',
+        '',
+        mockIssue.body,
+      ].join('\n'),
       labels: [{ name: 'ready-for-qa' }],
     });
   });
@@ -111,6 +121,9 @@ test('GitHub ingestion keeps the numbered criteria and current RFQA label', asyn
   assert.equal(ticket.repo, 'example/repo');
   assert.deepEqual(ticket.labels, ['ready-for-qa']);
   assert.deepEqual(ticketToSpec(ticket).acceptanceCriteria, ticketToSpec(mockIssue).acceptanceCriteria);
+  assert.deepEqual(ticket.testData, { postalCode: '94107' });
+  assert.equal(ticket.targetUrl, undefined);
+  assert.equal(ticket.demoMode, undefined);
 });
 
 test('provider switches and model overrides keep the judge on the chosen provider', () => {

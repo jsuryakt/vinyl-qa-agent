@@ -1,0 +1,72 @@
+name: Ready for QA
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: ready-for-qa-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  test-issue:
+    if: github.event.label.name == 'ready-for-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+
+      - name: Test the GitHub issue
+        shell: bash
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          PORT: '4321'
+          USE_SAUCEDEMO: ${{ contains(github.event.issue.labels.*.name, 'qa-saucedemo') }}
+          VINYL_MODE: ${{ contains(github.event.issue.labels.*.name, 'qa-bug-oos') && 'bug-oos' || contains(github.event.issue.labels.*.name, 'qa-relabel') && 'relabel' || 'baseline' }}
+        run: |
+          if [[ "$USE_SAUCEDEMO" == true ]]; then
+            target=https://www.saucedemo.com
+            mode=baseline
+          else
+            target="http://127.0.0.1:$PORT"
+            mode="$VINYL_MODE"
+            node apps/vinyl-vault/server.mjs > "$RUNNER_TEMP/vinyl-vault.log" 2>&1 &
+            app_pid=$!
+            trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+            if ! curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 --max-time 2 "$target/healthz" > /dev/null; then
+              cat "$RUNNER_TEMP/vinyl-vault.log" >&2
+              exit 2
+            fi
+          fi
+
+          npm run qa -- --repo "$GITHUB_REPOSITORY" --issue "$ISSUE_NUMBER" \
+            --target "$target" --demo-mode "$mode" --out evidence/runs
+
+      - name: Show results
+        if: always()
+        shell: bash
+        run: |
+          for report in evidence/runs/*/report.md; do
+            [[ -f "$report" ]] || continue
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Upload QA evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-issue-${{ github.event.issue.number }}-attempt-${{ github.run_attempt }}
+          path: evidence/runs/

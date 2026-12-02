@@ -151,14 +151,17 @@ export async function fetchGithubIssue(args: {
     html_url?: string;
     labels?: Array<string | { name?: string }>;
   };
+  const body = json.body ?? '';
+  const { data } = parseFrontmatter(body);
 
   return ticketSchema.parse({
     id: String(json.number),
     title: json.title,
-    body: json.body ?? '',
+    body,
     labels: (json.labels ?? []).map((label) => (typeof label === 'string' ? label : label.name ?? '')),
     url: json.html_url,
     repo,
+    testData: isRecord(data.testData) ? stringifyValues(data.testData) : {},
   });
 }
 
@@ -184,7 +187,8 @@ export function parseFrontmatter(raw: string): {
     if (indented && currentKey) {
       const nested = line.trim().match(/^([\w-]+):\s*(.*)$/);
       if (nested) {
-        const container = (data[currentKey] as Record<string, unknown>) ?? {};
+        const value = data[currentKey];
+        const container = isRecord(value) ? value : {};
         container[nested[1]] = coerceScalar(nested[2]);
         data[currentKey] = container;
       }
