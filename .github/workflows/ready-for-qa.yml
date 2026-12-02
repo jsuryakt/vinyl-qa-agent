@@ -55,18 +55,24 @@ jobs:
           npm run qa -- --repo "$GITHUB_REPOSITORY" --issue "$ISSUE_NUMBER" \
             --target "$target" --demo-mode "$mode" --out evidence/runs
 
-      - name: Show results
-        if: always()
-        shell: bash
-        run: |
-          for report in evidence/runs/*/report.md; do
-            [[ -f "$report" ]] || continue
-            cat "$report" >> "$GITHUB_STEP_SUMMARY"
-          done
-
       - name: Upload QA evidence
         if: always()
+        id: evidence
         uses: actions/upload-artifact@v7
         with:
           name: qa-issue-${{ github.event.issue.number }}-attempt-${{ github.run_attempt }}
           path: evidence/runs/
+
+      - name: Show results
+        if: always()
+        shell: bash
+        env:
+          EVIDENCE_URL: ${{ steps.evidence.outputs.artifact-url }}
+        run: |
+          for report in evidence/runs/*/report.md; do
+            [[ -f "$report" ]] || continue
+            awk '/^## Evidence$/ { exit } { print }' "$report" >> "$GITHUB_STEP_SUMMARY"
+          done
+          if [[ -n "$EVIDENCE_URL" ]]; then
+            printf '\n## Evidence\n\n[Download the report, log, and screenshots](%s)\n' "$EVIDENCE_URL" >> "$GITHUB_STEP_SUMMARY"
+          fi

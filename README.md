@@ -19,7 +19,7 @@ Run the agent against the public SauceDemo sample app with `npm run demo -- --on
 
 ## Run automatically on GitHub
 
-GitHub Actions runs the agent when someone applies the `ready-for-qa` label to an issue. It fetches the issue and its current labels from GitHub, opens the target in Chrome, and saves the verdict in the workflow summary. The run's **Artifacts** section contains the report, log, and screenshots. For Vinyl Vault, the runner starts the app for the duration of the job.
+GitHub Actions runs the agent when someone applies the `ready-for-qa` label to an issue. It fetches the issue and its current labels from GitHub, opens the target in Chrome, and saves the verdict in the workflow summary. The summary links to the artifact containing the report, log, and screenshots. For Vinyl Vault, the runner starts the app for the duration of the job.
 
 1. Merge [the workflow](.github/workflows/ready-for-qa.yml) and its code changes into your repository's default branch. [GitHub issue event documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issues)
 2. In the repository, open **Settings → Secrets and variables → Actions → New repository secret** and add `OPENAI_API_KEY`. The workflow uses GitHub's built-in token to read issues. [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
