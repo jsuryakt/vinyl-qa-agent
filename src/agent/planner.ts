@@ -36,7 +36,7 @@ export async function buildTestPlan(args: {
     log.info(`Designing test scenarios (attempt ${attempt})`);
 
     const raw = await llm.object({
-      model: createModel(config, 'planner'),
+      model: createModel(config, 'planner', recorder.recordTokenUsage),
       schema: testPlanSchema,
       schemaName: 'TestPlan',
       instructions: base.instructions,

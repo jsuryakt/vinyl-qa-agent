@@ -22,10 +22,19 @@ const verdict: FinalVerdict = {
 };
 
 test('report displays verified citations, reproduction steps and the evidence source', () => {
-  const report = renderReport(meta, ticket, verdict, []);
+  const report = renderReport(meta, ticket, verdict, [], {
+    byPhase: {
+      planner: { inputTokens: 200, outputTokens: 30, totalTokens: 230, unreportedCalls: 0 },
+      executor: { inputTokens: 800, outputTokens: 70, totalTokens: 870, unreportedCalls: 0 },
+      judge: { inputTokens: 400, outputTokens: 50, totalTokens: 450, unreportedCalls: 0 },
+    },
+    total: { inputTokens: 1400, outputTokens: 150, totalTokens: 1550, unreportedCalls: 0 },
+  });
   assert.match(report, /Verdict: FAIL/);
   assert.match(report, /Evidence source: scripted/);
   assert.ok(report.includes('S1 step 3, line 2 · `Added 1 × Bitches Brew \\| Cart`'));
   assert.match(report, /2\. Add it to the cart\./);
+  assert.match(report, /\| Browser execution \| 800 \| 70 \| 870 \|/);
+  assert.match(report, /\| \*\*Total\*\* \| 1400 \| 150 \| 1550 \|[\s\S]*## Evidence/);
   assert.match(report, /\(\.\/run\.jsonl\)/);
 });

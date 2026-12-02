@@ -18,7 +18,7 @@ export async function judgeRun({ spec, runs, config, llm, recorder }: {
   const prompt = buildJudgePrompt(spec, renderEvidence(runs));
   try {
     const output = await llm.object({
-      model: createModel(config, 'judge'),
+      model: createModel(config, 'judge', recorder.recordTokenUsage),
       schema: judgeOutputSchema,
       schemaName: 'Verdict',
       ...prompt,

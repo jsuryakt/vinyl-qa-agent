@@ -11,7 +11,7 @@ import { buildTestPlan, renderPlanMarkdown } from './planner.js';
 import { executeScenario, type ScenarioRun } from './executor.js';
 import { judgeRun } from './judge.js';
 import { reconcile } from './reconcile.js';
-import { renderReport } from './reporter.js';
+import { renderReport, renderTokenUsage } from './reporter.js';
 
 export interface RunResult {
   dir: string;
@@ -61,7 +61,8 @@ export async function runAgent({ ticket, config, llm = new AiLlm(), signal }: {
     const { plan } = await buildTestPlan({ spec, config, llm, recorder });
     if (config.dryRun) {
       const reportPath = path.join(recorder.dir, 'plan.md');
-      await recorder.writeText('plan.md', renderPlanMarkdown(plan, spec));
+      const usage = recorder.getTokenUsage();
+      await recorder.writeText('plan.md', `${renderPlanMarkdown(plan, spec).trimEnd()}\n\n${renderTokenUsage(usage)}\n`);
       log.success(`Plan: ${reportPath}`);
       return { dir: recorder.dir, reportPath, dryRun: true, spec, plan, verdict: dryRunVerdict(spec) };
     }
@@ -114,16 +115,25 @@ export async function runAgent({ ticket, config, llm = new AiLlm(), signal }: {
 
     const reportPath = path.join(recorder.dir, 'report.md');
     await recorder.event('verdict', { verdict });
-    await recorder.writeText('report.md', renderReport(meta, ticket, verdict, finalRuns));
+    await recorder.writeText('report.md', renderReport(meta, ticket, verdict, finalRuns, recorder.getTokenUsage()));
     log.raw(`${verdict.status} · ${verdict.summary}\nReport: ${reportPath}`);
     return { dir: recorder.dir, reportPath, dryRun: false, spec, plan, verdict };
   } catch (error) {
     const message = (error as Error).message;
     await recorder.event('run_error', { message });
     const reportPath = path.join(recorder.dir, 'report.md');
-    await recorder.writeText('report.md', `# QA run — ${ticket.title}\n\n**Verdict: BLOCKED**\n\n${message}\n\n[Run log](./run.jsonl)\n`);
+    await recorder.writeText('report.md', [
+      `# QA run — ${ticket.title}`, '**Verdict: BLOCKED**', message,
+      renderTokenUsage(recorder.getTokenUsage()), '## Evidence', '[Run log](./run.jsonl)', '',
+    ].join('\n\n'));
     log.dim(`Report: ${reportPath}`);
     throw error;
+  } finally {
+    const usage = recorder.getTokenUsage();
+    await recorder.event('token_usage', { ...usage });
+    const { inputTokens, outputTokens, totalTokens, unreportedCalls } = usage.total;
+    const partial = unreportedCalls ? ' (partial)' : '';
+    log.info(`LLM token usage · ${totalTokens} total${partial} · ${inputTokens} input · ${outputTokens} output`);
   }
 }
 

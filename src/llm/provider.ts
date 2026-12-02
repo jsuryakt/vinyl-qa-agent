@@ -1,7 +1,7 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
-import type { LanguageModel } from 'ai';
+import { wrapLanguageModel, type LanguageModel } from 'ai';
 import type { ResolvedConfig } from '../config.js';
 
 /**
@@ -16,7 +16,32 @@ import type { ResolvedConfig } from '../config.js';
 
 export type ModelRole = 'planner' | 'executor' | 'judge';
 
-export function createModel(config: ResolvedConfig, role: ModelRole): LanguageModel {
+export function createModel(
+  config: ResolvedConfig,
+  role: ModelRole,
+  recordUsage: (role: ModelRole, inputTokens?: number, outputTokens?: number) => void,
+): LanguageModel {
+  return wrapLanguageModel({
+    model: createProviderModel(config, role),
+    middleware: {
+      specificationVersion: 'v4',
+      async wrapGenerate({ doGenerate }) {
+        let inputTokens: number | undefined;
+        let outputTokens: number | undefined;
+        try {
+          const result = await doGenerate();
+          inputTokens = result.usage.inputTokens.total;
+          outputTokens = result.usage.outputTokens.total;
+          return result;
+        } finally {
+          recordUsage(role, inputTokens, outputTokens);
+        }
+      },
+    },
+  });
+}
+
+function createProviderModel(config: ResolvedConfig, role: ModelRole) {
   const { provider, model, judgeModel, apiKey, baseUrl } = config.llm;
   const modelId = role === 'judge' ? judgeModel : model;
 

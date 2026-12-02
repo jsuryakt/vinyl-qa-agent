@@ -159,7 +159,7 @@ export async function executeScenario(args: ExecuteScenarioArgs): Promise<Scenar
     });
 
     const result = await llm.toolLoop({
-      model: createModel(config, 'executor'),
+      model: createModel(config, 'executor', recorder.recordTokenUsage),
       instructions: prompt.instructions,
       kickoff: prompt.kickoff,
       tools: tools as ToolSet,

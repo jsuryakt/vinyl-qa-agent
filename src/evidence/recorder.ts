@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { ModelRole } from '../llm/provider.js';
 import { appendJsonl, ensureDir, pad, writeText } from '../util/fs.js';
 import { slugify } from '../util/text.js';
 
@@ -27,6 +28,22 @@ export interface RunMeta {
   execution: 'model-driven' | 'scripted';
 }
 
+interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  unreportedCalls: number;
+}
+
+export interface RunTokenUsage {
+  byPhase: Record<ModelRole, TokenUsage>;
+  total: TokenUsage;
+}
+
+function emptyTokenUsage(): TokenUsage {
+  return { inputTokens: 0, outputTokens: 0, totalTokens: 0, unreportedCalls: 0 };
+}
+
 /**
  * Owns the evidence directory for one run.
  *
@@ -36,6 +53,9 @@ export interface RunMeta {
 export class RunRecorder {
   private readonly jsonlPath: string;
   private readonly cwd: string;
+  private readonly usageByPhase: RunTokenUsage['byPhase'] = {
+    planner: emptyTokenUsage(), executor: emptyTokenUsage(), judge: emptyTokenUsage(),
+  };
   private counter = 0;
 
   private constructor(
@@ -61,6 +81,30 @@ export class RunRecorder {
 
   async writeText(name: string, value: string): Promise<void> {
     await writeText(path.join(this.dir, name), value);
+  }
+
+  readonly recordTokenUsage = (role: ModelRole, inputTokens?: number, outputTokens?: number): void => {
+    const usage = this.usageByPhase[role];
+    usage.inputTokens += inputTokens ?? 0;
+    usage.outputTokens += outputTokens ?? 0;
+    usage.totalTokens = usage.inputTokens + usage.outputTokens;
+    if (inputTokens === undefined || outputTokens === undefined) usage.unreportedCalls += 1;
+  };
+
+  getTokenUsage(): RunTokenUsage {
+    const byPhase = {
+      planner: { ...this.usageByPhase.planner },
+      executor: { ...this.usageByPhase.executor },
+      judge: { ...this.usageByPhase.judge },
+    };
+    const total = emptyTokenUsage();
+    for (const usage of Object.values(byPhase)) {
+      total.inputTokens += usage.inputTokens;
+      total.outputTokens += usage.outputTokens;
+      total.totalTokens += usage.totalTokens;
+      total.unreportedCalls += usage.unreportedCalls;
+    }
+    return { byPhase, total };
   }
 
   /** Reserve the next screenshot filename and its path forms. */

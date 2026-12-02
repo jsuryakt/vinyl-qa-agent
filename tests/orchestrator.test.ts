@@ -77,6 +77,42 @@ test('dry run writes spec and plan artifacts and never launches a browser', asyn
   }
 });
 
+test('dry-run token usage includes rejected plans and flags missing provider counts', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'vinyl-qa-usage-'));
+  try {
+    const config = loadConfig({ outDir: dir, dryRun: true, baseUrl: 'https://model.example/v1' }, { OPENAI_API_KEY: 'test-key' });
+    const rejectedPlan = { ...plan, scenarios: [{ ...plan.scenarios[0], acIds: ['AC-1'] }] };
+    const responses = [
+      { plan: rejectedPlan, usage: { prompt_tokens: 900, completion_tokens: 60 } },
+      { plan: rejectedPlan },
+      { plan, usage: { prompt_tokens: 1000, completion_tokens: 75 } },
+    ];
+    const fetch = t.mock.method(globalThis, 'fetch', async () => {
+      const response = responses.shift();
+      assert.ok(response);
+      return Response.json({
+        choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify(response.plan) }, finish_reason: 'stop' }],
+        usage: response.usage,
+      });
+    });
+
+    const result = await runAgent({ ticket, config });
+    assert.equal(fetch.mock.callCount(), 3);
+    const log = await readFile(path.join(result.dir, 'run.jsonl'), 'utf8');
+    const events = log.trimEnd().split('\n').map((line) => JSON.parse(line));
+    const usageEvents = events.filter((event) => event.type === 'token_usage');
+    assert.equal(usageEvents.length, 1);
+    const expected = { inputTokens: 1900, outputTokens: 135, totalTokens: 2035, unreportedCalls: 1 };
+    assert.deepEqual(usageEvents[0].byPhase.planner, expected);
+    assert.deepEqual(usageEvents[0].total, expected);
+    const report = await readFile(result.reportPath, 'utf8');
+    assert.match(report, /\| \*\*Total\*\* \| 1900 \| 135 \| 2035 \|/);
+    assert.match(report, /Usage is partial/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('a real issue outside RFQA never reaches planning', async () => {
   const config = loadConfig({ dryRun: true });
   await assert.rejects(
@@ -101,7 +137,9 @@ test('a planner cannot silently skip a listed criterion', async () => {
       /not covered by any scenario: AC-2/,
     );
     const [runDir] = await readdir(dir);
-    assert.match(await readFile(path.join(dir, runDir, 'report.md'), 'utf8'), /Verdict: BLOCKED/);
+    const report = await readFile(path.join(dir, runDir, 'report.md'), 'utf8');
+    assert.match(report, /Verdict: BLOCKED/);
+    assert.match(report, /\| \*\*Total\*\* \| 0 \| 0 \| 0 \|/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

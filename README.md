@@ -68,6 +68,8 @@ OpenAI with `gpt-4.1` is the default. Use `LLM_MODEL=gpt-4o npm run demo -- --on
 
 Each run writes `report.md`, `run.jsonl`, and ordered PNGs to `evidence/runs/`. Start with the report and follow its scenario, step, and line citations into the log. The log records the issue, generated plan, action intents, tool calls and observations, and the final verdict. `--out` overrides the output directory. See [recorded runs](evidence/README.md) for examples.
 
+The **LLM token usage** table appears in `report.md` and the GitHub Actions job summary. It shows input, output, and total tokens for planning, browser execution, and judging, including retries. The CLI prints the total, `run.jsonl` records the same breakdown in a `token_usage` event, and `--dry-run` puts planning usage in `plan.md`. Counts come from the model provider, and reports flag any requests with missing usage.
+
 ## Development
 
 ```sh

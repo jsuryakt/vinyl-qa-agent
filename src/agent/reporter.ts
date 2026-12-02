@@ -1,9 +1,9 @@
-import type { RunMeta } from '../evidence/recorder.js';
+import type { RunMeta, RunTokenUsage } from '../evidence/recorder.js';
 import type { FinalVerdict, Ticket } from '../schemas.js';
 import { codeSpan, tableCell } from '../util/text.js';
 import type { ScenarioRun } from './executor.js';
 
-export function renderReport(meta: RunMeta, ticket: Ticket, verdict: FinalVerdict, runs: ScenarioRun[]): string {
+export function renderReport(meta: RunMeta, ticket: Ticket, verdict: FinalVerdict, runs: ScenarioRun[], usage: RunTokenUsage): string {
   const lines = [
     `# QA run — ${ticket.title}`, '',
     `**Verdict: ${verdict.status}**`, '',
@@ -43,10 +43,31 @@ export function renderReport(meta: RunMeta, ticket: Ticket, verdict: FinalVerdic
     }
   }
 
-  lines.push('', '## Evidence', '', '- [Actions and browser observations](./run.jsonl)');
+  lines.push('', renderTokenUsage(usage), '', '## Evidence', '', '- [Actions and browser observations](./run.jsonl)');
   const shots = runs.flatMap((run) => run.screenshots);
   if (shots.length) lines.push('- [Sequential screenshots](./screenshots/)', '',
     ...shots.map((shot) => `- [${shot.caption}](./${shot.relToRun})`),
   );
   return lines.join('\n') + '\n';
+}
+
+export function renderTokenUsage({ byPhase, total }: RunTokenUsage): string {
+  const rows = [
+    ['Planning', byPhase.planner],
+    ['Browser execution', byPhase.executor],
+    ['Judging', byPhase.judge],
+    ['**Total**', total],
+  ] as const;
+  const lines = [
+    '## LLM token usage', '',
+    '| Phase | Input tokens | Output tokens | Total tokens |',
+    '| --- | ---: | ---: | ---: |',
+    ...rows.map(([phase, counts]) =>
+      `| ${phase} | ${counts.inputTokens} | ${counts.outputTokens} | ${counts.totalTokens} |`,
+    ),
+  ];
+  if (total.unreportedCalls > 0) {
+    lines.push('', `Usage is partial. ${total.unreportedCalls} model request(s) lacked complete token counts.`);
+  }
+  return lines.join('\n');
 }

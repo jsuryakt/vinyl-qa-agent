@@ -9,7 +9,7 @@ import type { BrowserToolOutput } from '../browser/tools.js';
  *  - the orchestration, guardrails and evidence pipeline can be unit-tested
  *    with a scripted fake (no API key, no network, deterministic);
  *  - swapping provider SDKs never touches agent logic;
- *  - token accounting and retries live in exactly one place.
+ *  - retries stay out of the orchestration code.
  */
 
 export interface NormalizedToolCall {
@@ -142,8 +142,8 @@ export class AiLlm implements LlmClient {
       return {
         steps: normalized,
         finishReason: result.finishReason,
-        inputTokens: result.usage?.inputTokens ?? sumTokens(normalized, 'input'),
-        outputTokens: result.usage?.outputTokens ?? sumTokens(normalized, 'output'),
+        inputTokens: result.totalUsage.inputTokens ?? sumTokens(normalized, 'input'),
+        outputTokens: result.totalUsage.outputTokens ?? sumTokens(normalized, 'output'),
       };
     } catch (error) {
       return {
