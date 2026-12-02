@@ -1,7 +1,7 @@
 ---
 title: "Out-of-stock records must be visible but not purchasable"
 number: 103
-labels: ["ready-for-qa", "bug", "inventory"]
+labels: ["bug", "inventory"]
 target: http://localhost:4321
 demoMode: bug-oos
 ---

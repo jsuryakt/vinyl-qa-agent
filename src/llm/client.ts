@@ -1,5 +1,6 @@
 import { Output, generateText, stepCountIs, type LanguageModel, type ToolSet } from 'ai';
 import type { z } from 'zod';
+import type { BrowserToolOutput } from '../browser/tools.js';
 
 /**
  * The only surface the agent uses to talk to an LLM.
@@ -22,6 +23,7 @@ export interface NormalizedToolResult {
   name: string;
   output: string;
   isError: boolean;
+  observation?: string;
 }
 
 export interface NormalizedStep {
@@ -39,6 +41,7 @@ export interface ToolLoopRequest {
   instructions: string;
   kickoff: string;
   tools: ToolSet;
+  firstTool?: string;
   maxSteps: number;
   temperature?: number;
   maxOutputTokens?: number;
@@ -60,19 +63,12 @@ export interface ToolLoopResult {
   error?: string;
 }
 
-export interface StructuredImage {
-  data: Uint8Array;
-  mediaType: string;
-}
-
 export interface StructuredRequest<T> {
   model: LanguageModel;
   schema: z.ZodType<T>;
   schemaName: string;
   instructions: string;
   prompt: string;
-  /** Optional screenshots for multimodal verifiers (only used when VISION is on). */
-  images?: StructuredImage[];
   temperature?: number;
   maxOutputTokens?: number;
 }
@@ -84,30 +80,14 @@ export interface LlmClient {
 
 export class AiLlm implements LlmClient {
   async object<T>(request: StructuredRequest<T>): Promise<T> {
-    const images = request.images ?? [];
     const result = await withRetry(
       () =>
         generateText({
           model: request.model,
           output: Output.object({ schema: request.schema as never }),
           instructions: request.instructions,
-          ...(images.length > 0
-            ? {
-                messages: [
-                  {
-                    role: 'user' as const,
-                    content: [
-                      { type: 'text' as const, text: request.prompt },
-                      ...images.map((image) => ({
-                        type: 'image' as const,
-                        image: image.data,
-                        mediaType: image.mediaType,
-                      })),
-                    ],
-                  },
-                ],
-              }
-            : { prompt: request.prompt }),
+          prompt: request.prompt,
+          timeout: 60_000,
           temperature: request.temperature ?? 0.1,
           maxOutputTokens: request.maxOutputTokens ?? 3000,
         }),
@@ -144,7 +124,12 @@ export class AiLlm implements LlmClient {
             stepNumber,
             steps as unknown as NormalizedStep[],
           );
-          return override ? { instructions: override } : {};
+          return {
+            ...(override ? { instructions: override } : {}),
+            ...(stepNumber === 0 && request.firstTool
+              ? { toolChoice: { type: 'tool', toolName: request.firstTool } as const }
+              : {}),
+          };
         },
         onStepFinish: async (step) => {
           const normalizedStep = normalizeStep(step, counter++, normalized.length);
@@ -184,17 +169,9 @@ function normalizeStep(step: any, index: number, fallbackIndex: number): Normali
     args: (call.input ?? {}) as Record<string, unknown>,
   }));
 
-  const toolResults: NormalizedToolResult[] = (step.toolResults ?? []).map(
-    (result: any, i: number) => ({
-      toolCallId: result.toolCallId ?? `result-${fallbackIndex}-${i}`,
-      name: result.toolName,
-      output:
-        result.type === 'tool-error'
-          ? `ERROR: ${describeError(result.error)}`
-          : stringifyOutput(result.output),
-      isError: result.type === 'tool-error',
-    }),
-  );
+  const toolResults: NormalizedToolResult[] = [...(step.toolResults ?? []), ...(step.content ?? []).filter(
+    (part: { type: string }) => part.type === 'tool-error',
+  )].map((result, i) => normalizeToolResult(result, fallbackIndex, i));
 
   return {
     index: typeof step.stepNumber === 'number' ? step.stepNumber : index,
@@ -204,6 +181,22 @@ function normalizeStep(step: any, index: number, fallbackIndex: number): Normali
     inputTokens: step.usage?.inputTokens ?? 0,
     outputTokens: step.usage?.outputTokens ?? 0,
     finishReason: step.finishReason ?? 'unknown',
+  };
+}
+
+export function normalizeToolResult(
+  result: { toolCallId?: string; toolName: string; type?: string; output?: unknown; error?: unknown },
+  step = 0,
+  index = 0,
+): NormalizedToolResult {
+  const value = result.output as Partial<BrowserToolOutput> | undefined;
+  const toolError = result.type === 'tool-error';
+  return {
+    toolCallId: result.toolCallId ?? `result-${step}-${index}`,
+    name: result.toolName,
+    output: toolError ? `ERROR: ${describeError(result.error)}` : value?.text ?? stringifyOutput(result.output),
+    isError: toolError || value?.isError === true,
+    observation: value?.observation,
   };
 }
 

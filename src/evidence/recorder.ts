@@ -24,24 +24,19 @@ export interface RunMeta {
   model: string;
   judgeModel: string;
   demoMode?: string;
-  gitCommit?: string;
-  nodeVersion: string;
-  platform: string;
+  execution: 'model-driven' | 'scripted';
 }
 
 /**
  * Owns the evidence directory for one run.
  *
  * Every meaningful event is appended to run.jsonl as it happens (crash-safe),
- * screenshots are registered with captions, and the human-readable transcript
- * is assembled at the end from the recorded steps.
+ * screenshots are registered with timestamps and step captions.
  */
 export class RunRecorder {
   private readonly jsonlPath: string;
   private readonly cwd: string;
   private counter = 0;
-  readonly screenshots: ScreenshotRecord[] = [];
-  private events = 0;
 
   private constructor(
     readonly dir: string,
@@ -61,20 +56,7 @@ export class RunRecorder {
   }
 
   async event(type: string, payload: Record<string, unknown>): Promise<void> {
-    this.events += 1;
     await appendJsonl(this.jsonlPath, { ts: new Date().toISOString(), type, ...payload });
-  }
-
-  get eventCount(): number {
-    return this.events;
-  }
-
-  async writeMeta(meta: RunMeta): Promise<void> {
-    await writeText(path.join(this.dir, 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
-  }
-
-  async writeJson(name: string, value: unknown): Promise<void> {
-    await writeText(path.join(this.dir, name), JSON.stringify(value, null, 2) + '\n');
   }
 
   async writeText(name: string, value: string): Promise<void> {
@@ -101,7 +83,6 @@ export class RunRecorder {
 
   /** Register a screenshot that the browser actually wrote. */
   async addScreenshot(record: ScreenshotRecord): Promise<void> {
-    this.screenshots.push(record);
     await this.event('screenshot', {
       file: record.relToRun,
       caption: record.caption,
@@ -110,8 +91,4 @@ export class RunRecorder {
     });
   }
 
-  /** Absolute paths of all screenshots, in capture order. */
-  screenshotPaths(): string[] {
-    return this.screenshots.map((shot) => shot.absolute);
-  }
 }

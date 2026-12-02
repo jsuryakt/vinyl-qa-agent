@@ -5,18 +5,14 @@
   "type": "module",
   "description": "Autonomous UI test execution agent: reads a GitHub issue, drives a browser via Playwright MCP, and reports evidence-backed pass/fail verdicts.",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "app": "node apps/vinyl-vault/server.mjs",
-    "qa": "tsx src/cli.ts",
-    "demo": "tsx scripts/demo.ts",
-    "smoke": "tsx scripts/smoke.ts",
-    "e2e:offline": "tsx scripts/offline-e2e.ts",
-    "webhook": "tsx src/webhook.ts",
-    "seed:github": "node scripts/seed-github.mjs",
-    "webhook:simulate": "node scripts/simulate-webhook.mjs",
-    "test": "tsx --test tests/*.test.ts",
+    "qa": "node --import tsx src/cli.ts",
+    "demo": "node --import tsx scripts/demo.ts",
+    "e2e:offline": "node --import tsx scripts/offline-e2e.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

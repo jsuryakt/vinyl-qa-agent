@@ -1,7 +1,7 @@
 ---
 title: "Add to cart from the product page"
 number: 104
-labels: ["ready-for-qa", "feature", "cart"]
+labels: ["feature", "cart"]
 target: http://localhost:4321
 demoMode: relabel
 ---

@@ -6,11 +6,6 @@ export async function ensureDir(dir: string): Promise<string> {
   return dir;
 }
 
-export async function writeJson(file: string, value: unknown): Promise<void> {
-  await ensureDir(path.dirname(file));
-  await writeFile(file, JSON.stringify(value, null, 2) + '\n', 'utf8');
-}
-
 export async function writeText(file: string, value: string): Promise<void> {
   await ensureDir(path.dirname(file));
   await writeFile(file, value, 'utf8');
@@ -26,7 +21,7 @@ export function timestampId(date = new Date()): string {
   return date.toISOString().replace(/\.\d{3}Z$/, 'Z').replace(/:/g, '-');
 }
 
-/** Zero-padded counter for screenshot ordering (ffmpeg glob sorts lexically). */
+/** Zero-padded counter for screenshot ordering. */
 export function pad(n: number, width = 3): string {
   return String(n).padStart(width, '0');
 }

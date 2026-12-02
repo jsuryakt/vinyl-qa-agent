@@ -97,7 +97,6 @@ export function renderPlanMarkdown(plan: TestPlan, spec: TestSpec): string {
   for (const scenario of plan.scenarios) {
     lines.push(`## ${scenario.id} — ${scenario.title}`, '');
     lines.push(`- **Covers:** ${scenario.acIds.join(', ')}`);
-    lines.push(`- **Start path:** \`${scenario.startPath}\``);
     lines.push(`- **Why:** ${scenario.rationale}`, '');
     lines.push('| # | Step | Expected observation |');
     lines.push('| --- | --- | --- |');

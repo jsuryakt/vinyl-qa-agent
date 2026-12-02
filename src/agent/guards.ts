@@ -82,26 +82,7 @@ export class GuardState {
   observe(step: GuardStep): void {
     this.stepsSeen = Math.max(this.stepsSeen, step.stepNumber + 1);
 
-    // 1. Identical action repetition.
-    for (const call of step.toolCalls) {
-      const signature = `${call.name}:${stableStringify(call.args)}`;
-      const count = (this.repeatCounts.get(signature) ?? 0) + 1;
-      this.repeatCounts.set(signature, count);
-
-      if (count >= this.options.maxRepeats && !this.repeatWarned.has(signature)) {
-        this.repeatWarned.add(signature);
-        this.nudges.push(
-          `You have now called \`${call.name}\` with identical arguments ${count} times and nothing new happened. ` +
-            `Stop repeating it. Re-read the page with browser_snapshot, choose a different element or route, ` +
-            `or call finish_scenario with outcome "blocked" and explain what is missing.`,
-        );
-      }
-      if (count >= this.options.maxRepeats + 3) {
-        this.abortReason = 'repeated-action-loop';
-      }
-    }
-
-    // 2. Page state stagnation (only when we have a snapshot to compare).
+    // 1. Page state stagnation (only when we have a snapshot to compare).
     if (step.pageState) {
       const fingerprint = fingerprintOf(step.pageState);
       if (fingerprint === this.lastFingerprint) {
@@ -122,8 +103,29 @@ export class GuardState {
         }
       } else {
         this.sameStateStreak = 0;
+        this.repeatCounts.clear();
+        this.repeatWarned.clear();
         this.warned.delete('same-state');
         this.lastFingerprint = fingerprint;
+      }
+    }
+
+    // 2. Repeated actions without a change in page state.
+    for (const call of step.toolCalls) {
+      const signature = `${call.name}:${stableStringify(call.args)}`;
+      const count = (this.repeatCounts.get(signature) ?? 0) + 1;
+      this.repeatCounts.set(signature, count);
+
+      if (count >= this.options.maxRepeats && !this.repeatWarned.has(signature)) {
+        this.repeatWarned.add(signature);
+        this.nudges.push(
+          `You have now called \`${call.name}\` with identical arguments ${count} times and nothing new happened. ` +
+            `Stop repeating it. Re-read the page with browser_snapshot, choose a different element or route, ` +
+            `or call finish_scenario with outcome "blocked" and explain what is missing.`,
+        );
+      }
+      if (count >= this.options.maxRepeats + 3) {
+        this.abortReason = 'repeated-action-loop';
       }
     }
 

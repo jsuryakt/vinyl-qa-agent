@@ -4,10 +4,9 @@ import {
   validatePlanCoverage,
   validatePlanQuality,
 } from '../src/prompts/planner.js';
-import { validateSpecProvenance } from '../src/prompts/spec.js';
-import { parseFrontmatter } from '../src/github/issue-source.js';
+import { loadTicket, moveFixtureToReady, parseFrontmatter, ticketToSpec } from '../src/github/issue-source.js';
 import { isNavigationAllowed } from '../src/browser/tools.js';
-import { applyTicketTarget, withDemoMode, type ResolvedConfig } from '../src/config.js';
+import { applyTicketTarget, loadConfig, withDemoMode } from '../src/config.js';
 
 /* ---------------------------------------------------------------- planner */
 
@@ -71,40 +70,60 @@ test('plan quality accepts intention-level steps', () => {
 
 /* ------------------------------------------------------------------- spec */
 
-test('spec provenance accepts quotes copied verbatim', () => {
-  const body = 'The cart must list the added record and show a total greater than zero.';
-  const problems = validateSpecProvenance(body, [
-    { id: 'AC-1', statement: 'The cart lists the added record.', sourceQuote: 'must list the added record' },
-    { id: 'AC-2', statement: 'The total is above zero.', sourceQuote: 'show a total greater than zero' },
+const mockIssue = {
+  id: '7', title: 'Example issue', labels: ['feature'], testData: {},
+  body: '## Acceptance Criteria\n- **AC-1** — Show the exact record title.\n- **AC-2** — Show a positive\n  basket total.\n\n## Notes\nKeep the checkout out of scope.',
+};
+
+test('criteria retain their wording, order and continuation lines', () => {
+  assert.deepEqual(ticketToSpec(mockIssue).acceptanceCriteria, [
+    { id: 'AC-1', statement: 'Show the exact record title.' },
+    { id: 'AC-2', statement: 'Show a positive basket total.' },
   ]);
-  assert.deepEqual(problems, []);
 });
 
-test('spec provenance rejects paraphrased quotes', () => {
-  const body = 'The cart must list the added record.';
-  const problems = validateSpecProvenance(body, [
-    { id: 'AC-1', statement: 'The cart shows what you added.', sourceQuote: 'cart displays added items' },
-  ]);
-  assert.equal(problems.length, 1);
-  assert.match(problems[0] ?? '', /does not appear verbatim/);
+test('malformed and duplicate criteria fail explicitly', () => {
+  for (const [body, error] of [
+    ['Reference only', /needs an "Acceptance criteria"/],
+    [mockIssue.body.replace('AC-2', 'AC-1'), /Duplicate acceptance criterion AC-1/],
+    [mockIssue.body.replace('**AC-2** — ', ''), /Use a numbered criterion/],
+  ] as const) {
+    assert.throws(() => ticketToSpec({ ...mockIssue, body }), error);
+  }
 });
 
-test('spec provenance tolerates whitespace differences but not new wording', () => {
-  const body = 'Free   shipping\nis unlocked above seventy five dollars.';
-  assert.deepEqual(
-    validateSpecProvenance(body, [
-      { id: 'AC-1', statement: 'Free shipping unlocks above $75.', sourceQuote: 'Free shipping is unlocked' },
-    ]),
-    [],
-  );
+test('the fixture transition preserves other labels and never edits remote issue state', () => {
+  assert.deepEqual(moveFixtureToReady(mockIssue).labels, ['feature', 'ready-for-qa']);
+  assert.deepEqual(mockIssue.labels, ['feature']);
+  assert.throws(() => moveFixtureToReady({ ...mockIssue, repo: 'example/repo' }), /on GitHub/);
 });
 
-test('spec provenance rejects duplicate AC ids', () => {
-  const problems = validateSpecProvenance('alpha beta gamma delta', [
-    { id: 'AC-1', statement: 'alpha beta', sourceQuote: 'alpha' },
-    { id: 'AC-1', statement: 'gamma delta', sourceQuote: 'gamma' },
-  ]);
-  assert.ok(problems.some((problem) => problem.includes('Duplicate')));
+test('GitHub ingestion keeps the numbered criteria and current RFQA label', async ({ mock }) => {
+  mock.method(globalThis, 'fetch', async (url: string) => {
+    assert.equal(url, 'https://api.github.com/repos/example/repo/issues/7');
+    return Response.json({
+      number: 7, title: mockIssue.title, body: mockIssue.body,
+      labels: [{ name: 'ready-for-qa' }],
+    });
+  });
+  const config = loadConfig({ repo: 'example/repo', issueNumber: 7 }, {});
+  const ticket = await loadTicket({ config });
+  assert.equal(ticket.repo, 'example/repo');
+  assert.deepEqual(ticket.labels, ['ready-for-qa']);
+  assert.deepEqual(ticketToSpec(ticket).acceptanceCriteria, ticketToSpec(mockIssue).acceptanceCriteria);
+});
+
+test('provider switches and model overrides keep the judge on the chosen provider', () => {
+  const google = loadConfig({ provider: 'google' }, {});
+  assert.equal(google.llm.model, 'gemini-2.5-flash');
+  assert.equal(google.llm.judgeModel, google.llm.model);
+  const openai = loadConfig({ model: 'gpt-4o' }, {});
+  assert.equal(openai.llm.judgeModel, 'gpt-4o');
+});
+
+test('run budgets reject non-positive or non-numeric values', () => {
+  assert.throws(() => loadConfig({ maxSteps: NaN }, {}), /Step limit/);
+  assert.throws(() => loadConfig({ timeoutSeconds: 0 }, {}), /Scenario timeout/);
 });
 
 /* ------------------------------------------------------------ frontmatter */
@@ -176,14 +195,14 @@ test('demo mode is added, replaced and removed without losing other params', () 
 });
 
 test('a ticket target on another origin widens the scope; a same-origin target keeps it', () => {
-  const localScope = ['/', '/product/', '/cart'];
-  const config = { target: { baseUrl: 'http://localhost:4321', scope: [...localScope], testData: {} } } as ResolvedConfig;
+  const config = loadConfig({}, {});
 
   applyTicketTarget(config, 'https://www.saucedemo.com');
   assert.equal(config.target.baseUrl, 'https://www.saucedemo.com');
   assert.deepEqual(config.target.scope, ['*']);
 
-  const sameOrigin = { target: { baseUrl: 'http://localhost:4321', scope: [...localScope], testData: {} } } as ResolvedConfig;
+  const sameOrigin = loadConfig({}, {});
+  const localScope = [...sameOrigin.target.scope];
   applyTicketTarget(sameOrigin, 'http://localhost:4321/?demo=relabel');
   assert.equal(sameOrigin.target.baseUrl, 'http://localhost:4321/?demo=relabel');
   assert.deepEqual(sameOrigin.target.scope, localScope);

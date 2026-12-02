@@ -26,22 +26,14 @@ export type Ticket = z.infer<typeof ticketSchema>;
 export const acceptanceCriterionSchema = z.object({
   id: z.string().regex(/^AC-\d+$/, 'AC ids must look like AC-1, AC-2, …'),
   statement: z.string().min(10),
-  /**
-   * A verbatim substring of the issue body. Validated in code: if the model
-   * paraphrased or invented the requirement, the spec is rejected and repaired.
-   */
-  sourceQuote: z.string().min(4),
 });
 export type AcceptanceCriterion = z.infer<typeof acceptanceCriterionSchema>;
 
 export const testSpecSchema = z.object({
   featureTitle: z.string().min(3),
-  userStory: z.string().min(10),
   acceptanceCriteria: z.array(acceptanceCriterionSchema).min(1).max(8),
-  /** Pages/flows that are explicitly out of scope for this ticket. */
-  outOfScope: z.array(z.string()).describe('Pages or flows explicitly out of scope; use an empty array if none'),
-  /** Credentials or fixture values the executor may need (values only, no secrets from env). */
-  testData: z.record(z.string(), z.string()).optional().describe('Values the executor needs; defaults to empty object if omitted'),
+  ticketBody: z.string(),
+  testData: z.record(z.string(), z.string()),
 });
 export type TestSpec = z.infer<typeof testSpecSchema>;
 
@@ -60,7 +52,6 @@ export const scenarioSchema = z.object({
   title: z.string().min(5),
   acIds: z.array(z.string()).min(1),
   rationale: z.string().min(5),
-  startPath: z.string().describe('Path to open first, relative to the app under test, e.g. "/" or "/cart"'),
   steps: z.array(planStepSchema).min(2).max(12),
 });
 export type Scenario = z.infer<typeof scenarioSchema>;
@@ -75,23 +66,9 @@ export type TestPlan = z.infer<typeof testPlanSchema>;
  * Phase 3 — executor output
  * ------------------------------------------------------------------ */
 
-export const observationSchema = z.object({
-  acId: z.string(),
-  status: z.enum(['PASS', 'FAIL']),
-  /**
-   * Verbatim text the agent saw on screen that proves the observation.
-   * Required for PASS; use an empty string when there is no quote (for example
-   * a FAIL where the absence of a value is the point).
-   */
-  evidenceQuote: z.string(),
-  note: z.string().describe('One sentence of context; use an empty string if there is nothing to add'),
-});
-export type Observation = z.infer<typeof observationSchema>;
-
 export const finishPayloadSchema = z.object({
   outcome: z.enum(['completed', 'blocked']),
   summary: z.string().min(5),
-  observations: z.array(observationSchema).describe('One entry per criterion exercised; use an empty array if none'),
   /** Populated when outcome is 'blocked' (environment issue, missing element, ambiguity). */
   blockers: z.array(z.string()).describe('Why the scenario is blocked; use an empty array when completed'),
 });
@@ -101,11 +78,18 @@ export type FinishPayload = z.infer<typeof finishPayloadSchema>;
  * Phase 4 — independent judge
  * ------------------------------------------------------------------ */
 
+export const citationSchema = z.object({
+  scenarioId: z.string(),
+  step: z.number().int().positive(),
+  line: z.number().int().positive().describe('The numbered line from the browser observation'),
+});
+export type CitationRef = z.infer<typeof citationSchema>;
+export type Citation = CitationRef & { quote: string };
+
 export const judgeAcResultSchema = z.object({
   acId: z.string(),
   status: z.enum(['PASS', 'FAIL', 'UNVERIFIED']),
-  /** Verbatim quote from the supplied evidence that justifies the status. */
-  evidenceQuote: z.string().describe('Verbatim quote from the evidence; use an empty string if no quote applies'),
+  citations: z.array(citationSchema).max(8).describe('Browser evidence for the result. Use [] when unverified.'),
   reasoning: z.string().min(5),
 });
 export type JudgeAcResult = z.infer<typeof judgeAcResultSchema>;
@@ -141,9 +125,8 @@ export interface AcVerdict {
   statement: string;
   status: AcStatus;
   judgeStatus?: AcStatus;
-  evidenceQuote: string;
+  citations: Citation[];
   evidenceVerified: boolean;
-  evidenceSource?: string;
   reasoning: string;
 }
 

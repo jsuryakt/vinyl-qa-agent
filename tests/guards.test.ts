@@ -58,6 +58,17 @@ test('different arguments are not treated as repetition', () => {
   assert.equal(guard.consumeNudge(), undefined);
 });
 
+test('the same action can repeat while the browser shows progress', () => {
+  const guard = new GuardState({
+    maxSteps: 50, maxRepeats: 3, maxToolErrors: 3, maxSameState: 4, deadline: Date.now() + 60_000,
+  });
+  for (const [index, quantity] of [1, 2, 3, 4, 5, 4, 3, 2, 1].entries()) {
+    guard.observe({ ...step(index), pageState: `Quantity: ${quantity}` });
+  }
+  assert.equal(guard.consumeNudge(), undefined);
+  assert.equal(guard.abortReason, null);
+});
+
 test('unchanged page state triggers a stagnation nudge', () => {
   const guard = new GuardState({
     maxSteps: 50,

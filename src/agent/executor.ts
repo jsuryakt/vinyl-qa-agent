@@ -2,13 +2,14 @@ import path from 'node:path';
 import { tool, type ToolSet } from 'ai';
 import type { ResolvedConfig } from '../config.js';
 import { McpBrowser } from '../browser/mcp-driver.js';
-import { buildBrowserTools, isMutatingTool, type ToolEvent } from '../browser/tools.js';
+import { buildBrowserTools, isMutatingTool, observationLines, type ToolEvent } from '../browser/tools.js';
+import { createModel } from '../llm/provider.js';
 import { RunRecorder, type ScreenshotRecord } from '../evidence/recorder.js';
 import type { LlmClient, NormalizedStep } from '../llm/client.js';
 import { FINISH_TOOL_DESCRIPTION, buildExecutorPrompt } from '../prompts/executor.js';
 import { finishPayloadSchema, type FinishPayload, type Scenario, type TestSpec } from '../schemas.js';
 import { c, log } from '../util/log.js';
-import { oneLine, truncate } from '../util/text.js';
+import { oneLine } from '../util/text.js';
 import { GuardState } from './guards.js';
 
 export interface HealingContext {
@@ -24,8 +25,6 @@ export interface ScenarioRun {
   /** Why the loop stopped when the agent never produced a finish payload. */
   abortReason: string | null;
   steps: NormalizedStep[];
-  /** Every tool output and full page snapshot — the corpus the linter searches. */
-  evidenceCorpus: string[];
   screenshots: ScreenshotRecord[];
   startedAt: string;
   endedAt: string;
@@ -62,11 +61,12 @@ export async function executeScenario(args: ExecuteScenarioArgs): Promise<Scenar
   const deadline = startedMs + config.limits.maxScenarioSeconds * 1000;
 
   const steps: NormalizedStep[] = [];
-  const evidenceCorpus: string[] = [];
   const screenshots: ScreenshotRecord[] = [];
   let latestPageState: string | undefined;
   let terminal: FinishPayload | undefined;
   let terminalCalled = false;
+  const timeout = AbortSignal.timeout(config.limits.maxScenarioSeconds * 1000);
+  const signal = args.signal ? AbortSignal.any([args.signal, timeout]) : timeout;
 
   const guard = new GuardState({
     maxSteps: config.limits.maxStepsPerScenario,
@@ -79,18 +79,16 @@ export async function executeScenario(args: ExecuteScenarioArgs): Promise<Scenar
   log.phase(`${scenario.id} · ${scenario.title}${attempt > 1 ? ` (self-healing attempt ${attempt})` : ''}`);
   log.dim(`   ACs: ${scenario.acIds.join(', ')} · budget ${config.limits.maxStepsPerScenario} steps / ${config.limits.maxScenarioSeconds}s`);
 
-  const browser = await McpBrowser.launch({
-    cwd: process.cwd(),
-    headless: config.browser.headless,
-    viewport: config.browser.viewport,
-    outputDir: path.join(recorder.dir, 'screenshots'),
-    vision: config.llm.vision,
-    actionTimeoutMs: 8000,
-    navigationTimeoutMs: 45000,
-    allowUnrestrictedFileAccess: !recorder.dir.startsWith(process.cwd()),
-  });
-
+  let browser: McpBrowser | undefined;
   try {
+    const session = await McpBrowser.launch({
+      cwd: process.cwd(),
+      headless: config.browser.headless,
+      viewport: config.browser.viewport,
+      outputDir: path.join(recorder.dir, 'screenshots'),
+      allowUnrestrictedFileAccess: path.relative(process.cwd(), recorder.dir).startsWith('..'),
+    });
+    browser = session;
     const onEvent = async (event: ToolEvent): Promise<void> => {
       if (event.type === 'call') {
         log.tool(event.tool, event.args);
@@ -98,32 +96,17 @@ export async function executeScenario(args: ExecuteScenarioArgs): Promise<Scenar
       }
       if (event.type === 'snapshot' && event.snapshot) {
         latestPageState = event.snapshot;
-        evidenceCorpus.push(event.snapshot);
-        await recorder.event('snapshot', {
-          scenarioId: scenario.id,
-          tool: event.tool,
-          chars: event.snapshot.length,
-          text: truncate(event.snapshot, 24_000),
-        });
         return;
       }
       if (event.type === 'result') {
         log.observation(oneLine(event.text ?? '', 180));
-        if (event.tool !== 'finish_scenario' && event.text) evidenceCorpus.push(event.text);
-        await recorder.event('tool_result', {
-          scenarioId: scenario.id,
-          tool: event.tool,
-          isError: event.isError ?? false,
-          durationMs: event.durationMs,
-          chars: (event.text ?? '').length,
-          text: truncate(event.text ?? '', 12_000),
-        });
         return;
       }
       if (event.type === 'blocked') {
         log.warn(event.text ?? 'action blocked');
         await recorder.event('blocked_action', {
           scenarioId: scenario.id,
+          attempt,
           tool: event.tool,
           args: event.args,
           reason: event.text,
@@ -140,14 +123,14 @@ export async function executeScenario(args: ExecuteScenarioArgs): Promise<Scenar
         }
         terminalCalled = true;
         terminal = payload;
-        log.success(`finish_scenario → ${payload.outcome} (${payload.observations.length} observations)`);
-        await recorder.event('finish_scenario', { scenarioId: scenario.id, payload });
-        return 'Observations recorded. The verifier will now evaluate them against the transcript.';
+        log.success(`finish_scenario → ${payload.outcome}: ${payload.summary}`);
+        await recorder.event('finish_scenario', { scenarioId: scenario.id, attempt, payload });
+        return 'Scenario finished.';
       },
     });
 
     const { tools, available, missing } = await buildBrowserTools({
-      browser,
+      browser: session,
       baseUrl: config.target.baseUrl,
       scope: config.target.scope,
       maxSnapshotChars: config.limits.maxSnapshotChars,
@@ -170,44 +153,38 @@ export async function executeScenario(args: ExecuteScenarioArgs): Promise<Scenar
       spec,
       scenario,
       baseUrl: config.target.baseUrl,
-      testData: { ...config.target.testData, ...spec.testData },
+      testData: spec.testData,
       maxSteps: config.limits.maxStepsPerScenario,
       healing: args.healing,
     });
 
-    await recorder.event('prompt', {
-      scenarioId: scenario.id,
-      instructions: prompt.instructions,
-      kickoff: prompt.kickoff,
-    });
-
     const result = await llm.toolLoop({
-      model: (await import('../llm/provider.js')).createModel(config, 'executor'),
+      model: createModel(config, 'executor'),
       instructions: prompt.instructions,
       kickoff: prompt.kickoff,
       tools: tools as ToolSet,
+      firstTool: 'browser_navigate',
       maxSteps: config.limits.maxStepsPerScenario,
-      temperature: config.llm.temperature,
-      maxOutputTokens: config.llm.maxOutputTokens,
-      signal: args.signal,
+      signal,
       onStep: async (step) => {
         steps.push(step);
         if (step.text.trim()) {
-          log.raw(`${c.gray('  thought')} ${oneLine(step.text, 220)}`);
+          log.raw(`${c.gray('  intent')} ${oneLine(step.text, 220)}`);
         }
 
-        const mutating = step.toolCalls.filter((call) => isMutatingTool(call.name));
-        if (mutating.length > 0 && config.evidence.screenshots) {
+        const mutation = step.toolResults.find((result) => !result.isError && isMutatingTool(result.name));
+        if (mutation) {
           const shot = recorder.nextScreenshot(
-            `${scenario.id}-step${step.index + 1}-${mutating[0].name.replace('browser_', '')}`,
+            `${scenario.id}-attempt${attempt}-step${step.index + 1}-${mutation.name.replace('browser_', '')}`,
             step.index + 1,
             scenario.id,
           );
           try {
-            await browser.call('browser_take_screenshot', {
+            const result = await session.call('browser_take_screenshot', {
               filename: shot.relativeToCwd,
               fullPage: false,
-            });
+            }, signal);
+            if (result.isError) throw new Error(result.text);
             await recorder.addScreenshot(shot);
             screenshots.push(shot);
           } catch (error) {
@@ -223,19 +200,22 @@ export async function executeScenario(args: ExecuteScenarioArgs): Promise<Scenar
             text: r.output,
             isError: r.isError,
           })),
-          pageState: latestPageState,
+          pageState: latestPageState ?? step.toolResults.find((result) => result.name === 'browser_snapshot')?.observation,
         });
+        latestPageState = undefined;
 
         await recorder.event('step', {
           scenarioId: scenario.id,
-          index: step.index,
-          text: step.text,
+          attempt,
+          step: step.index + 1,
+          intent: step.text,
           toolCalls: step.toolCalls,
+          observations: observationLines(step),
           toolResults: step.toolResults.map((r) => ({
             toolCallId: r.toolCallId,
             name: r.name,
             isError: r.isError,
-            output: truncate(r.output, 16_000),
+            ...(!r.observation ? { output: r.output } : {}),
           })),
           inputTokens: step.inputTokens,
           outputTokens: step.outputTokens,
@@ -261,7 +241,10 @@ export async function executeScenario(args: ExecuteScenarioArgs): Promise<Scenar
     let outcome: 'completed' | 'blocked' = 'completed';
     let abortReason: string | null = null;
 
-    if (terminal) {
+    if (signal.aborted) {
+      outcome = 'blocked';
+      abortReason = timeout.aborted ? 'time-budget-exhausted' : 'cancelled';
+    } else if (terminal) {
       outcome = terminal.outcome;
       if (outcome === 'blocked' && terminal.blockers.length > 0) {
         abortReason = terminal.blockers.join('; ');
@@ -283,7 +266,6 @@ export async function executeScenario(args: ExecuteScenarioArgs): Promise<Scenar
       finish: terminal,
       abortReason,
       steps,
-      evidenceCorpus,
       screenshots,
       startedAt,
       endedAt,
@@ -317,13 +299,12 @@ export async function executeScenario(args: ExecuteScenarioArgs): Promise<Scenar
     const endedAt = new Date().toISOString();
     const message = (error as Error).message;
     log.error(`${scenario.id} crashed: ${message}`);
-    await recorder.event('scenario_crash', { scenarioId: scenario.id, error: message });
+    await recorder.event('scenario_crash', { scenarioId: scenario.id, attempt, error: message });
     return {
       scenario,
       outcome: 'blocked',
       abortReason: `executor-error: ${message}`,
       steps,
-      evidenceCorpus,
       screenshots,
       startedAt,
       endedAt,
@@ -334,6 +315,6 @@ export async function executeScenario(args: ExecuteScenarioArgs): Promise<Scenar
       error: message,
     };
   } finally {
-    await browser.close();
+    await browser?.close();
   }
 }

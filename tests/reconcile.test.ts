@@ -1,165 +1,91 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { renderEvidence } from '../src/agent/judge.js';
 import { reconcile } from '../src/agent/reconcile.js';
 import type { ScenarioRun } from '../src/agent/executor.js';
-import type { JudgeOutput, TestSpec } from '../src/schemas.js';
+import type { CitationRef, JudgeOutput, TestSpec } from '../src/schemas.js';
+import type { NormalizedStep } from '../src/llm/client.js';
 
 const spec: TestSpec = {
-  featureTitle: 'Cart',
-  userStory: 'As a shopper I want to add records to my cart.',
-  acceptanceCriteria: [
-    { id: 'AC-1', statement: 'The cart shows the added record.', sourceQuote: 'must list the added record' },
-    { id: 'AC-2', statement: 'The total is greater than zero.', sourceQuote: 'show a total greater than zero' },
-  ],
-  outOfScope: [],
-  testData: {},
+  featureTitle: 'Cart', ticketBody: '', testData: {},
+  acceptanceCriteria: [{ id: 'AC-1', statement: 'The cart lists the item and shows a positive total.' }],
 };
 
-const corpus = ['Your cart\nKind of Blue — $27.99\nTotal $27.99', 'Order confirmed'];
-
-function run(overrides: Partial<ScenarioRun> = {}): ScenarioRun {
+function step(index: number, observation?: string, isError = false): NormalizedStep {
   return {
-    scenario: {
-      id: 'S1',
-      title: 'Add a record',
-      acIds: ['AC-1', 'AC-2'],
-      rationale: 'Covers the buy path.',
-      startPath: '/',
-      steps: [
-        { intent: 'open a record', expectedObservation: 'product page' },
-        { intent: 'add to cart', expectedObservation: 'confirmation' },
-      ],
-    },
-    outcome: 'completed',
-    finish: {
-      outcome: 'completed',
-      summary: 'Added a record and saw the cart.',
-      observations: [
-        { acId: 'AC-1', status: 'PASS', evidenceQuote: 'Kind of Blue — $27.99', note: '' },
-        { acId: 'AC-2', status: 'PASS', evidenceQuote: 'Total $27.99', note: '' },
-      ],
-      blockers: [],
-    },
-    abortReason: null,
-    steps: [],
-    evidenceCorpus: corpus,
-    screenshots: [],
-    startedAt: new Date().toISOString(),
-    endedAt: new Date().toISOString(),
-    durationMs: 1000,
-    inputTokens: 10,
-    outputTokens: 10,
-    attempt: 1,
-    ...overrides,
+    index, text: 'This agent claim is not browser evidence.',
+    toolCalls: [],
+    toolResults: [{
+      toolCallId: String(index), name: 'browser_snapshot', observation, isError,
+      output: 'Tool call argument contains Kind of Blue.',
+    }],
+    inputTokens: 0, outputTokens: 0, finishReason: 'tool-calls',
   };
 }
 
-function judge(overrides: Partial<JudgeOutput> = {}): JudgeOutput {
+function run(id = 'S1', acIds = ['AC-1'], outcome: ScenarioRun['outcome'] = 'completed'): ScenarioRun {
   return {
-    acResults: [
-      { acId: 'AC-1', status: 'PASS', evidenceQuote: 'Kind of Blue — $27.99', reasoning: 'Visible in cart.' },
-      { acId: 'AC-2', status: 'PASS', evidenceQuote: 'Total $27.99', reasoning: 'Total is above zero.' },
-    ],
-    failureCategory: 'NONE',
-    suspectedArea: '',
-    reproSteps: [],
-    summary: 'Both criteria verified.',
-    ...overrides,
+    scenario: { id, title: 'Open the cart', acIds, rationale: 'Check totals', steps: [] },
+    outcome, abortReason: null,
+    steps: [step(0, 'Your cart\nLink "Kind of Blue"'), step(1, 'Total $27.99')],
+    screenshots: [], startedAt: '', endedAt: '', durationMs: 0,
+    inputTokens: 0, outputTokens: 0, attempt: 1,
   };
 }
 
-test('all PASS with verified quotes yields PASS', () => {
-  const verdict = reconcile({ spec, judge: judge(), findings: [], runs: [run()] });
+function judge(status: 'PASS' | 'FAIL', citations: CitationRef[]): JudgeOutput {
+  return {
+    acResults: [{ acId: 'AC-1', status, citations, reasoning: 'The cart was checked.' }],
+    failureCategory: 'NONE', suspectedArea: 'Cart', reproSteps: ['Open the cart.'], summary: 'Checked.',
+  };
+}
+
+const citations = [
+  { scenarioId: 'S1', step: 1, line: 2 },
+  { scenarioId: 'S1', step: 2, line: 1 },
+];
+
+test('verified citations from separate steps support a compound criterion', () => {
+  const verdict = reconcile({ spec, judge: judge('PASS', citations), runs: [run()] });
   assert.equal(verdict.status, 'PASS');
-  assert.equal(verdict.failureCategory, 'NONE');
-  assert.equal(verdict.acVerdicts.every((ac) => ac.status === 'PASS'), true);
+  assert.deepEqual(verdict.acVerdicts[0].citations.map((citation) => citation.quote), [
+    'Link "Kind of Blue"', 'Total $27.99',
+  ]);
 });
 
-test('a PASS whose quote is not in the transcript is downgraded to UNVERIFIED', () => {
+test('every citation must match its referenced step', () => {
   const verdict = reconcile({
-    spec,
-    judge: judge({
-      acResults: [
-        { acId: 'AC-1', status: 'PASS', evidenceQuote: 'A quote that never appeared', reasoning: 'Looks right.' },
-        { acId: 'AC-2', status: 'PASS', evidenceQuote: 'Total $27.99', reasoning: 'Visible.' },
-      ],
-    }),
-    findings: [],
-    runs: [run()],
+    spec, judge: judge('PASS', [citations[0], { ...citations[1], line: 2 }]), runs: [run()],
   });
-
-  assert.equal(verdict.acVerdicts[0]?.status, 'UNVERIFIED');
-  assert.match(verdict.acVerdicts[0]?.reasoning ?? '', /Downgraded/);
+  assert.equal(verdict.acVerdicts[0].status, 'UNVERIFIED');
   assert.equal(verdict.status, 'BLOCKED');
 });
 
-test('a judge FAIL is preserved and makes the run FAIL', () => {
-  const verdict = reconcile({
-    spec,
-    judge: judge({
-      acResults: [
-        { acId: 'AC-1', status: 'FAIL', evidenceQuote: 'Your cart is empty', reasoning: 'The record was not added.' },
-        { acId: 'AC-2', status: 'PASS', evidenceQuote: 'Total $27.99', reasoning: 'Visible.' },
-      ],
-      failureCategory: 'PRODUCT_BUG',
-      summary: 'The cart did not update.',
-    }),
-    findings: [],
-    runs: [run({ evidenceCorpus: ['Your cart is empty', 'Total $27.99'] })],
-  });
-
-  assert.equal(verdict.acVerdicts[0]?.status, 'FAIL');
-  assert.equal(verdict.status, 'FAIL');
-  assert.equal(verdict.failureCategory, 'PRODUCT_BUG');
+test('a blocked or unrelated scenario cannot support a verdict', () => {
+  for (const unrelated of [run('S2', ['AC-1'], 'blocked'), run('S2', ['AC-2'])]) {
+    const verdict = reconcile({
+      spec, judge: judge('PASS', [{ ...citations[0], scenarioId: 'S2' }]), runs: [run(), unrelated],
+    });
+    assert.equal(verdict.status, 'BLOCKED');
+  }
 });
 
-test('a blocked scenario can never contribute a PASS', () => {
-  const blocked = run({
-    outcome: 'blocked',
-    abortReason: 'step-budget-exhausted',
-    finish: undefined,
+test('only a cited contradiction can produce a FAIL', () => {
+  const emptyCart = { ...run(), steps: [step(0, 'Your cart is empty')] };
+  const result = (line: number) => reconcile({
+    spec, judge: judge('FAIL', [{ scenarioId: 'S1', step: 1, line }]), runs: [emptyCart],
   });
+  assert.equal(result(1).status, 'FAIL');
+  assert.equal(result(90).status, 'BLOCKED');
+  assert.equal(reconcile({ spec, judge: judge('FAIL', []), runs: [emptyCart] }).status, 'BLOCKED');
+});
 
+test('tool errors and model text cannot supply citations', () => {
+  const badRun = { ...run(), steps: [step(0, 'Kind of Blue', true), step(1)] };
   const verdict = reconcile({
-    spec,
-    judge: judge(),
-    findings: [],
-    runs: [blocked],
+    spec, judge: judge('PASS', [{ scenarioId: 'S1', step: 1, line: 1 }]), runs: [badRun],
   });
-
-  assert.equal(verdict.acVerdicts.every((ac) => ac.status !== 'PASS'), true);
   assert.equal(verdict.status, 'BLOCKED');
-});
-
-test('executor-verified quote rescues a PASS when the judge supplies no quote', () => {
-  const verdict = reconcile({
-    spec,
-    judge: judge({
-      acResults: [
-        { acId: 'AC-1', status: 'PASS', evidenceQuote: '', reasoning: 'Confirmed from transcript.' },
-        { acId: 'AC-2', status: 'PASS', evidenceQuote: 'Total $27.99', reasoning: 'Confirmed.' },
-      ],
-    }),
-    findings: [
-      { acId: 'AC-1', claimedStatus: 'PASS', quote: 'Kind of Blue — $27.99', verified: true, weak: false, reason: 'found' },
-    ],
-    runs: [run()],
-  });
-
-  assert.equal(verdict.acVerdicts[0]?.status, 'PASS');
-  assert.match(verdict.acVerdicts[0]?.evidenceSource ?? '', /executor/);
-});
-
-test('a missing judge result is NOT_TESTED, not a pass', () => {
-  const verdict = reconcile({
-    spec,
-    judge: judge({
-      acResults: [{ acId: 'AC-1', status: 'PASS', evidenceQuote: 'Kind of Blue — $27.99', reasoning: 'Visible.' }],
-    }),
-    findings: [],
-    runs: [run()],
-  });
-
-  assert.equal(verdict.acVerdicts[1]?.status, 'NOT_TESTED');
-  assert.equal(verdict.status, 'BLOCKED');
+  assert.doesNotMatch(renderEvidence([badRun]), /Kind of Blue|agent claim/);
+  assert.match(renderEvidence([run()]), /Step 2.*\n1 \| Total \$27\.99/);
 });

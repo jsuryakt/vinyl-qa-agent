@@ -87,6 +87,8 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Vinyl Vault running at http://${HOST}:${PORT}`);
+  const { port } = server.address();
+  process.send?.({ port });
+  console.log(`Vinyl Vault running at http://${HOST}:${port}`);
   console.log(`Demo modes: ?demo=baseline|bug-oos|bug-quantity|relabel`);
 });

@@ -2,8 +2,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
-import type { ProviderName, ResolvedConfig } from '../config.js';
-import { PROVIDERS } from '../config.js';
+import type { ResolvedConfig } from '../config.js';
 
 /**
  * Provider-agnostic model factory.
@@ -48,23 +47,4 @@ export function createModel(config: ResolvedConfig, role: ModelRole): LanguageMo
     default:
       throw new Error(`Unsupported provider: ${provider satisfies never}`);
   }
-}
-
-export function providerLabel(provider: ProviderName): string {
-  return PROVIDERS[provider]?.label ?? provider;
-}
-
-/**
- * Rough vision capability check, used to warn when VISION=true is requested
- * with a text-only model. Deliberately a warning, not a hard failure: custom
- * endpoints may host multimodal models we have never heard of.
- */
-export function supportsVision(provider: ProviderName, model: string): boolean {
-  const id = model.toLowerCase();
-  if (provider === 'openai' || provider === 'openai-compatible') {
-    return /(gpt-4o|gpt-4\.1|gpt-5|o3|o4|claude|gemini|llava|vision|qwen2?\.?5?-?vl)/.test(id);
-  }
-  if (provider === 'anthropic') return /claude/.test(id);
-  if (provider === 'google') return /gemini/.test(id);
-  return false;
 }

@@ -15,3 +15,6 @@ dist/
 
 # npm
 npm-debug.log*
+
+# Local QA runs
+evidence/runs/

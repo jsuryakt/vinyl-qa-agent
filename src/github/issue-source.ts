@@ -1,7 +1,58 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { ResolvedConfig } from '../config.js';
-import { ticketSchema, type Ticket } from '../schemas.js';
+import { applyTicketTarget, withDemoMode, type ResolvedConfig } from '../config.js';
+import { testSpecSchema, ticketSchema, type TestSpec, type Ticket } from '../schemas.js';
+
+export const RFQA_LABEL = 'ready-for-qa';
+
+/** Simulate applying the GitHub label to a local issue and return its new state. */
+export function moveFixtureToReady(ticket: Ticket): Ticket {
+  if (ticket.repo) throw new Error('Apply the ready-for-qa label on GitHub before running a remote issue.');
+  return { ...ticket, labels: [...new Set([...ticket.labels, RFQA_LABEL])] };
+}
+
+export function configureFixture(config: ResolvedConfig, ticket: Ticket, targetOverride?: string): void {
+  if (!targetOverride && ticket.targetUrl) applyTicketTarget(config, ticket.targetUrl);
+  const mode = config.demoMode ?? ticket.demoMode;
+  if (mode) {
+    config.demoMode = mode;
+    config.target.baseUrl = withDemoMode(config.target.baseUrl, mode);
+  }
+}
+
+/** Read the numbered criteria verbatim from the issue, including continuation lines. */
+export function ticketToSpec(ticket: Ticket): TestSpec {
+  const lines = ticket.body.split(/\r?\n/);
+  const heading = lines.findIndex((line) => /^#{1,6}\s+acceptance criteria\s*:?[ \t]*$/i.test(line.trim()));
+  const criteria: TestSpec['acceptanceCriteria'] = [];
+  const ids = new Set<string>();
+  if (heading >= 0) {
+    for (const line of lines.slice(heading + 1)) {
+      if (/^#{1,6}\s+/.test(line.trim())) break;
+      if (!line.trim()) continue;
+      const match = line.match(/^\s*(?:[-*+]\s+)?(?:\*\*)?(AC-\d+)(?:\*\*)?\s*[:—–-]\s*(.+)$/);
+      if (match) {
+        const [, id, statement] = match;
+        if (ids.has(id)) throw new Error(`Duplicate acceptance criterion ${id} in issue #${ticket.id}.`);
+        ids.add(id);
+        criteria.push({ id, statement: statement.trim() });
+      } else if (/^\s+\S/.test(line) && criteria.length && !/^\s*[-*+]\s/.test(line)) {
+        criteria[criteria.length - 1].statement += ` ${line.trim()}`;
+      } else {
+        throw new Error(`Use a numbered criterion such as "- **AC-1** — …" in issue #${ticket.id}: ${line.trim()}`);
+      }
+    }
+  }
+  if (!criteria.length) {
+    throw new Error(`Issue #${ticket.id} needs an "Acceptance criteria" heading and numbered AC-1, AC-2, … entries.`);
+  }
+  return testSpecSchema.parse({
+    featureTitle: ticket.title,
+    acceptanceCriteria: criteria,
+    ticketBody: ticket.body,
+    testData: ticket.testData,
+  });
+}
 
 /**
  * Ticket ingestion.
@@ -9,8 +60,7 @@ import { ticketSchema, type Ticket } from '../schemas.js';
  * Two sources, one shape:
  *  - local: a markdown file with YAML-ish frontmatter (works offline, used by
  *    the fixtures and by the demo script);
- *  - rest: the GitHub REST API, which is also what the webhook uses after it
- *    receives a "ready for QA" event.
+ *  - rest: the GitHub REST API for real issues and their current labels.
  *
  * Keeping this behind one loader means the agent has no idea (and no opinion)
  * about where the requirements came from.
@@ -75,6 +125,7 @@ export async function fetchGithubIssue(args: {
   token?: string;
 }): Promise<Ticket> {
   const { repo, number, token } = args;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('Use owner/name for the GitHub repository.');
   const headers: Record<string, string> = {
     accept: 'application/vnd.github+json',
     'user-agent': 'vinyl-qa-agent',
@@ -82,7 +133,9 @@ export async function fetchGithubIssue(args: {
   };
   if (token) headers.authorization = `Bearer ${token}`;
 
-  const response = await fetch(`https://api.github.com/repos/${repo}/issues/${number}`, { headers });
+  const response = await fetch(`https://api.github.com/repos/${repo}/issues/${number}`, {
+    headers, signal: AbortSignal.timeout(20_000),
+  });
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new Error(

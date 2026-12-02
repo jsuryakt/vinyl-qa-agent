@@ -1,9 +1,0 @@
-{
-  "id": "offline-e2e",
-  "title": "Product page and add-to-cart confirmation",
-  "body": "Opening a record must show its title and artist.\nAdding a record to the cart must show a confirmation that names the record.",
-  "labels": [
-    "ready-for-qa"
-  ],
-  "testData": {}
-}

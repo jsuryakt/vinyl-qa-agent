@@ -1,255 +1,125 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { observationLines } from '../src/browser/tools.js';
 import { runAgent } from '../src/agent/orchestrator.js';
 import { loadConfig } from '../src/config.js';
-import type {
-  LlmClient,
-  NormalizedStep,
-  ToolLoopRequest,
-  ToolLoopResult,
-} from '../src/llm/client.js';
-import type { TestPlan, TestSpec, Ticket } from '../src/schemas.js';
-import { c, log } from '../src/util/log.js';
-
-/**
- * Offline end-to-end check — no API key, no model calls.
- *
- * The spec, plan and judge are scripted, but the executor loop, the Playwright
- * MCP browser, the evidence recorder, the quote linter, reconcile and the
- * reporter are the real implementations. It proves the pipeline is wired
- * together and writes a real evidence pack that can be inspected without a key.
- *
- * This is deliberately NOT a substitute for `npm run demo`: the browser actions
- * are scripted, so it validates plumbing, not autonomous reasoning.
- */
-
-const PORT = 4397;
-const APP = `http://localhost:${PORT}`;
-
-const ticket: Ticket = {
-  id: 'offline-e2e',
-  title: 'Product page and add-to-cart confirmation',
-  body: [
-    'Opening a record must show its title and artist.',
-    'Adding a record to the cart must show a confirmation that names the record.',
-  ].join('\n'),
-  labels: ['ready-for-qa'],
-  testData: {},
-};
-
-const spec: TestSpec = {
-  featureTitle: 'Product page and cart',
-  userStory: 'As a shopper I want to open a record and add it to my cart with clear feedback.',
-  acceptanceCriteria: [
-    {
-      id: 'AC-1',
-      statement: 'The product page shows the record title and artist.',
-      sourceQuote: 'Opening a record must show its title and artist',
-    },
-    {
-      id: 'AC-2',
-      statement: 'Adding a record shows a confirmation that names it.',
-      sourceQuote: 'must show a confirmation that names the record',
-    },
-  ],
-  outOfScope: [],
-  testData: {},
-};
+import { loadLocalIssue, moveFixtureToReady } from '../src/github/issue-source.js';
+import { normalizeToolResult, type LlmClient, type NormalizedStep, type ToolLoopRequest } from '../src/llm/client.js';
+import type { CitationRef, JudgeOutput, TestPlan } from '../src/schemas.js';
+import { startLocalApp } from './local-app.js';
 
 const plan: TestPlan = {
-  scenarios: [
-    {
-      id: 'S1',
-      title: 'Open a record and add it to the cart',
-      acIds: ['AC-1', 'AC-2'],
-      rationale: 'One product-page journey covers both criteria.',
-      startPath: '/',
-      steps: [
-        { intent: 'open a record from the catalog', expectedObservation: 'the product page shows its title and artist' },
-        { intent: 'add the record to the cart', expectedObservation: 'a confirmation names the record' },
-      ],
-    },
-  ],
-  coverageNotes: 'Single journey.',
+  scenarios: [{
+    id: 'S1',
+    title: 'Open a record and check the basket',
+    acIds: ['AC-1', 'AC-2', 'AC-3'],
+    rationale: 'One journey covers the product and basket pages.',
+    steps: [
+      { intent: 'open a record from the catalog', expectedObservation: 'title, artist and price' },
+      { intent: 'activate the add control', expectedObservation: 'addition confirmed' },
+      { intent: 'open the basket', expectedObservation: 'record and positive total' },
+    ],
+  }],
+  coverageNotes: 'One shopper journey.',
 };
 
-const judgeOutput = {
-  acResults: [
-    { acId: 'AC-1', status: 'PASS' as const, evidenceQuote: 'Kind of Blue', reasoning: 'The product page names the record.' },
-    {
-      acId: 'AC-2',
-      status: 'PASS' as const,
-      evidenceQuote: 'Added 1 × Kind of Blue to your cart.',
-      reasoning: 'The confirmation names the record and quantity.',
-    },
-  ],
-  failureCategory: 'NONE' as const,
-  suspectedArea: '',
-  reproSteps: [],
-  summary: 'Both criteria are supported by the transcript.',
-};
-
+/** Script only the model. Navigation, observations, screenshots and matching are real. */
 class ScriptedLlm implements LlmClient {
-  async object<T>(request: { schemaName: string }): Promise<T> {
-    if (request.schemaName === 'TestSpec') return spec as T;
-    if (request.schemaName === 'TestPlan') return plan as T;
-    if (request.schemaName === 'Verdict') return judgeOutput as T;
-    throw new Error(`Unexpected schema ${request.schemaName}`);
+  private readonly citations: CitationRef[][] = [];
+
+  constructor(private readonly appUrl: string) {}
+
+  async object<T>({ schemaName }: { schemaName: string }): Promise<T> {
+    if (schemaName === 'TestPlan') return plan as T;
+    if (schemaName !== 'Verdict') throw new Error(`Unexpected schema ${schemaName}`);
+    const judge: JudgeOutput = {
+      acResults: this.citations.map((citations, index) => ({
+        acId: `AC-${index + 1}`, status: 'PASS', citations, reasoning: 'The expected UI state was observed.',
+      })),
+      failureCategory: 'NONE',
+      suspectedArea: '',
+      reproSteps: [],
+      summary: 'All criteria were observed.',
+    };
+    return judge as T;
   }
 
-  async toolLoop(request: ToolLoopRequest): Promise<ToolLoopResult> {
+  async toolLoop(request: ToolLoopRequest) {
     const steps: NormalizedStep[] = [];
-    let counter = 0;
-
-    const run = async (
-      name: string,
-      args: Record<string, unknown>,
-      text = '',
-    ): Promise<string> => {
-      const definition = (request.tools as Record<string, any>)[name];
-      if (!definition?.execute) throw new Error(`Tool ${name} is not available`);
-      const toolCallId = `${name}-${counter}`;
-      counter += 1;
-      const output = String(
-        await definition.execute(args, { toolCallId, messages: [], abortSignal: request.signal }),
-      );
+    const run = async (name: string, args: Record<string, unknown>, text: string) => {
+      const definition = request.tools[name];
+      assert.ok(definition?.execute, `Missing tool ${name}`);
+      const toolCallId = `step-${steps.length + 1}`;
+      const output = await definition.execute(args, { toolCallId, messages: [], context: {}, abortSignal: request.signal });
+      const result = normalizeToolResult({ toolCallId, toolName: name, output });
+      assert.equal(result.isError, false, result.output);
       const step: NormalizedStep = {
-        index: steps.length,
-        text,
-        toolCalls: [{ id: toolCallId, name, args }],
-        toolResults: [{ toolCallId, name, output, isError: false }],
-        inputTokens: 0,
-        outputTokens: 0,
-        finishReason: 'tool-calls',
+        index: steps.length, text, toolCalls: [{ id: toolCallId, name, args }], toolResults: [result],
+        inputTokens: 0, outputTokens: 0, finishReason: 'tool-calls',
       };
       steps.push(step);
       await request.onStep?.(step);
-      if (request.shouldStop?.()) return output;
-      return output;
+      return result.observation ?? '';
+    };
+    const click = (snapshot: string, label: RegExp, element: string) => {
+      const line = snapshot.split('\n').find((candidate) => label.test(candidate));
+      const target = line?.match(/\[ref=([^\]]+)\]/)?.[1];
+      assert.ok(target, `No browser ref for ${element}`);
+      return run('browser_click', { target, element }, `Open or activate ${element}.`);
+    };
+    const cite = (match: RegExp): CitationRef => {
+      const line = observationLines(steps[steps.length - 1]).findIndex((text) => match.test(text)) + 1;
+      assert.ok(line, `Expected ${match} in step ${steps.length}`);
+      return { scenarioId: 'S1', step: steps.length, line };
     };
 
-    const findRef = (snapshot: string, label: RegExp): string | undefined => {
-      for (const line of snapshot.split('\n')) {
-        if (!label.test(line)) continue;
-        const ref = line.match(/\[ref=([a-zA-Z0-9]+)\]/)?.[1];
-        if (ref) return ref;
-      }
-      return undefined;
-    };
+    const home = await run('browser_navigate', { url: this.appUrl }, 'Open the record catalog.');
+    const product = await click(home, /link "Abbey Road by The Beatles"/, 'Abbey Road');
+    this.citations.push([
+      cite(/heading "Abbey Road" \[level=1\]/),
+      cite(/paragraph .*The Beatles/),
+      cite(/\$30\.00/),
+    ]);
 
-    const home = await run('browser_navigate', { url: APP }, 'Open the catalog.');
-    const productRef = findRef(home, /Kind of Blue/i);
-    if (!productRef) throw new Error('could not find the record in the catalog snapshot');
+    const added = await click(product, /button "Add to basket"/, 'Add to basket');
+    const confirmation = cite(/Added 1 × Abbey Road to your basket/);
+    await click(added, /link "Go to basket/, 'Go to basket');
+    this.citations.push([confirmation, cite(/link "Abbey Road"/)]);
+    this.citations.push([
+      cite(/heading "Your basket"/),
+      cite(/link "Abbey Road"/),
+      cite(/\$36\.99/),
+    ]);
 
-    const productPage = await run(
-      'browser_click',
-      { target: productRef, element: 'Kind of Blue product link' },
-      'Open Kind of Blue.',
-    );
-    const addRef = findRef(productPage, /Add to cart/i);
-    if (!addRef) throw new Error('could not find the add-to-cart control');
-
-    const afterAdd = await run(
-      'browser_click',
-      { target: addRef, element: 'Add to cart button' },
-      'Add the record to the cart.',
-    );
-    if (!/Added 1 × Kind of Blue to your cart\./i.test(afterAdd)) {
-      throw new Error('the add-to-cart confirmation was not observed');
-    }
-
-    await run(
-      'finish_scenario',
-      {
-        outcome: 'completed',
-        summary: 'Opened Kind of Blue and added one copy to the cart.',
-        observations: [
-          {
-            acId: 'AC-1',
-            status: 'PASS',
-            evidenceQuote: 'Kind of Blue',
-            note: 'The product page names the record.',
-          },
-          {
-            acId: 'AC-2',
-            status: 'PASS',
-            evidenceQuote: 'Added 1 × Kind of Blue to your cart.',
-            note: 'The confirmation names the record and quantity.',
-          },
-        ],
-        blockers: [],
-      },
-      'Finish the scenario.',
-    );
-
-    return {
-      steps,
-      finishReason: 'stop',
-      inputTokens: 0,
-      outputTokens: 0,
-    };
+    await run('finish_scenario', {
+      outcome: 'completed', summary: 'Observed Abbey Road in the basket with a $36.99 total.', blockers: [],
+    }, 'Finish with the observed basket state.');
+    return { steps, finishReason: 'stop', inputTokens: 0, outputTokens: 0 };
   }
 }
 
 async function main(): Promise<void> {
-  // The real credential check runs before execution; the fake client never
-  // makes a network call, so a placeholder is enough.
-  process.env.OPENAI_API_KEY ??= 'offline-e2e-placeholder';
-
-  log.phase('Starting Vinyl Vault');
-  const server = spawn(process.execPath, ['apps/vinyl-vault/server.mjs'], {
-    cwd: process.cwd(),
-    env: { ...process.env, PORT: String(PORT) },
-    stdio: ['ignore', 'ignore', 'inherit'],
-  });
-  await waitForHealth(server);
-
+  const app = await startLocalApp();
   try {
-    const config = await loadConfig({
-      targetUrl: APP,
-      outDir: path.join(process.cwd(), 'evidence', 'offline'),
-      heal: false,
-      noGif: false,
-    });
-
-    const result = await runAgent({ ticket, config, llm: new ScriptedLlm() });
-
-    log.raw('');
-    log.info(`Report: ${result.reportPath}`);
-    log.info(`Verdict: ${result.verdict.status} (${result.verdict.acVerdicts.map((ac) => `${ac.acId}=${ac.status}`).join(', ')})`);
-
-    if (result.verdict.status !== 'PASS') {
-      throw new Error(`expected PASS, got ${result.verdict.status}`);
-    }
-    if (!result.verdict.acVerdicts.every((ac) => ac.evidenceVerified)) {
-      throw new Error('expected every PASS to have verified evidence');
-    }
-
-    log.raw('');
-    log.raw(c.bold(c.green('OFFLINE E2E PASS')) + c.gray(' — pipeline, linter, judge and reporter wired end to end'));
+    const outDir = await mkdtemp(path.join(tmpdir(), 'vinyl-qa-offline-'));
+    const targetUrl = `${app.url}/?demo=relabel`;
+    const ticket = moveFixtureToReady(await loadLocalIssue('fixtures/issues/104-add-to-cart.md'));
+    const config = loadConfig({ targetUrl, outDir, heal: false });
+    const result = await runAgent({ ticket, config, llm: new ScriptedLlm(targetUrl) });
+    assert.equal(result.verdict.status, 'PASS');
+    assert.equal(result.verdict.acVerdicts.length, 3);
+    assert.ok(result.verdict.acVerdicts.every((ac) => ac.evidenceVerified));
+    assert.deepEqual((await readdir(result.dir)).sort(), ['report.md', 'run.jsonl', 'screenshots']);
+    assert.equal((await readdir(path.join(result.dir, 'screenshots'))).length, 4);
+    console.log(`Offline E2E PASS · ${result.reportPath}`);
   } finally {
-    server.kill('SIGTERM');
+    await app.stop();
   }
-}
-
-async function waitForHealth(child: ChildProcess): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`app exited with ${child.exitCode}`);
-    try {
-      const response = await fetch(`${APP}/healthz`);
-      if (response.ok) return;
-    } catch {
-      // not up yet
-    }
-    await delay(200);
-  }
-  throw new Error('app did not become healthy');
 }
 
 void main().catch((error) => {
-  log.error((error as Error).message);
-  if (process.env.QA_DEBUG) log.dim((error as Error).stack ?? '');
+  console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;
 });

@@ -1,5 +1,6 @@
 import { jsonSchema, tool, type ToolSet } from 'ai';
 import type { JSONSchema7 } from 'ai';
+import type { NormalizedStep } from '../llm/client.js';
 import { truncate } from '../util/text.js';
 import type { McpBrowser, McpToolDescriptor } from './mcp-driver.js';
 
@@ -24,12 +25,8 @@ export const TOOL_ALLOWLIST = [
   'browser_fill_form',
   'browser_press_key',
   'browser_select_option',
-  'browser_evaluate',
-  'browser_take_screenshot',
   'browser_navigate_back',
   'browser_hover',
-  'browser_console_messages',
-  'browser_network_requests',
   'browser_wait_for',
 ] as const;
 
@@ -58,14 +55,8 @@ const TOOL_GUIDANCE: Record<string, string> = {
   browser_fill_form: 'Fill several labelled form fields in one call.',
   browser_press_key: 'Press a key such as Enter, Tab or Escape.',
   browser_select_option: 'Choose one or more options in a select element.',
-  browser_evaluate:
-    'Run a JavaScript function in the page and return its JSON-serialisable result. Use this for deterministic checks (counts, aria attributes, stored state), not for driving the UI.',
-  browser_take_screenshot:
-    'Save a screenshot of the current viewport for the evidence pack. Screenshots are not a substitute for reading the accessibility tree.',
   browser_navigate_back: 'Go back in browser history.',
   browser_hover: 'Hover an element to reveal menus or tooltips.',
-  browser_console_messages: 'Read browser console messages (errors and warnings are the useful ones).',
-  browser_network_requests: 'List network requests since the last navigation.',
   browser_wait_for: 'Wait for text to appear or for a fixed amount of time.',
 };
 
@@ -96,6 +87,12 @@ export interface BuiltTools {
   missing: string[];
 }
 
+export interface BrowserToolOutput {
+  text: string;
+  isError: boolean;
+  observation?: string;
+}
+
 export async function buildBrowserTools(options: BuildToolsOptions): Promise<BuiltTools> {
   const allowlist = new Set(options.allowlist ?? TOOL_ALLOWLIST);
   const descriptors = await options.browser.listTools();
@@ -103,11 +100,12 @@ export async function buildBrowserTools(options: BuildToolsOptions): Promise<Bui
 
   const available: string[] = [];
   const missing: string[] = [];
+  const page = { visitedTarget: false };
 
   for (const descriptor of descriptors) {
     if (!allowlist.has(descriptor.name)) continue;
     available.push(descriptor.name);
-    tools[descriptor.name] = makeTool(descriptor, options);
+    tools[descriptor.name] = makeTool(descriptor, options, page);
   }
 
   for (const name of allowlist) {
@@ -117,7 +115,9 @@ export async function buildBrowserTools(options: BuildToolsOptions): Promise<Bui
   return { tools: { ...tools, ...(options.extraTools ?? {}) }, available, missing };
 }
 
-function makeTool(descriptor: McpToolDescriptor, options: BuildToolsOptions) {
+function makeTool(
+  descriptor: McpToolDescriptor, options: BuildToolsOptions, page: { visitedTarget: boolean },
+) {
   const guidance = TOOL_GUIDANCE[descriptor.name];
   const description = guidance
     ? `${descriptor.description}\n\nAgent guidance: ${guidance}`
@@ -126,13 +126,18 @@ function makeTool(descriptor: McpToolDescriptor, options: BuildToolsOptions) {
   return tool({
     description,
     inputSchema: jsonSchema<Record<string, unknown>>(descriptor.inputSchema as JSONSchema7),
-    execute: async (args: Record<string, unknown>) => {
+    toModelOutput: ({ output }) => ({ type: 'text', value: (output as BrowserToolOutput).text }),
+    execute: async (args: Record<string, unknown>, { abortSignal }): Promise<BrowserToolOutput> => {
       const started = Date.now();
       await options.onEvent?.({ type: 'call', tool: descriptor.name, args });
 
       if (descriptor.name === 'browser_navigate') {
         const target = String(args.url ?? '');
         const allowed = isNavigationAllowed(target, options.baseUrl, options.scope);
+        if (allowed.ok && !page.visitedTarget && new URL(target, options.baseUrl).href !== new URL(options.baseUrl).href) {
+          allowed.ok = false;
+          allowed.reason = `The first navigation must use the exact start URL: ${options.baseUrl}`;
+        }
         if (!allowed.ok) {
           await options.onEvent?.({
             type: 'blocked',
@@ -141,13 +146,13 @@ function makeTool(descriptor: McpToolDescriptor, options: BuildToolsOptions) {
             text: allowed.reason,
             isError: true,
           });
-          return `BLOCKED_BY_SCOPE: ${allowed.reason}`;
+          return { text: `BLOCKED_BY_SCOPE: ${allowed.reason}`, isError: true };
         }
       }
 
       let result;
       try {
-        result = await options.browser.call(descriptor.name, args);
+        result = await options.browser.call(descriptor.name, args, abortSignal);
       } catch (error) {
         const message = `Tool ${descriptor.name} failed: ${(error as Error).message}`;
         await options.onEvent?.({
@@ -158,28 +163,33 @@ function makeTool(descriptor: McpToolDescriptor, options: BuildToolsOptions) {
           isError: true,
           durationMs: Date.now() - started,
         });
-        return message;
+        return { text: message, isError: true };
       }
 
       let text = result.text;
+      if (descriptor.name === 'browser_navigate' && !result.isError) page.visitedTarget = true;
+      let observation = !result.isError && ['browser_snapshot', 'browser_find'].includes(descriptor.name)
+        ? withoutActionCode(text)
+        : undefined;
 
       if (MUTATING.has(descriptor.name) && !result.isError) {
         try {
-          const snapshot = await options.browser.call('browser_snapshot', {});
-          const full = snapshot.text;
-          await options.onEvent?.({
-            type: 'snapshot',
-            tool: descriptor.name,
-            snapshot: full,
-            durationMs: Date.now() - started,
-          });
-          text +=
-            '\n\n### Page state after this action (auto-captured accessibility tree)\n' +
-            truncate(
+          const snapshot = await options.browser.call('browser_snapshot', {}, abortSignal);
+          if (!snapshot.isError) {
+            const full = withoutActionCode(snapshot.text);
+            observation = truncate(
               full,
               options.maxSnapshotChars,
-              '\n… [snapshot truncated for brevity — use browser_find to locate specific elements]',
+              '\n… [snapshot truncated — use browser_find to locate specific elements]',
             );
+            await options.onEvent?.({
+              type: 'snapshot',
+              tool: descriptor.name,
+              snapshot: full,
+              durationMs: Date.now() - started,
+            });
+            text = observation;
+          }
         } catch (error) {
           text += `\n\n[warning] Could not capture a post-action snapshot: ${(error as Error).message}`;
         }
@@ -194,9 +204,14 @@ function makeTool(descriptor: McpToolDescriptor, options: BuildToolsOptions) {
         durationMs: Date.now() - started,
       });
 
-      return text;
+      return { text, isError: result.isError, observation };
     },
   });
+}
+
+/** MCP can show the generated Playwright call ahead of the observed page state. */
+function withoutActionCode(text: string): string {
+  return text.replace(/^### Ran Playwright code\r?\n```[^\n]*\n[\s\S]*?\n```\s*/, '');
 }
 
 export function isNavigationAllowed(
@@ -244,4 +259,12 @@ export function isNavigationAllowed(
 /** Tools whose calls change page state and therefore deserve a snapshot. */
 export function isMutatingTool(name: string): boolean {
   return MUTATING.has(name);
+}
+
+/** Line numbers reset for each step. Both rendering and citation lookup use this ordering. */
+export function observationLines(step: NormalizedStep): string[] {
+  return step.toolResults
+    .flatMap((result) => !result.isError && result.observation ? result.observation.split(/\r?\n/) : [])
+    .filter((line) => line.trim() !== '' && !line.trim().startsWith('```') &&
+      !line.trim().startsWith('### ') && !line.trim().startsWith('… [snapshot truncated'));
 }

@@ -1,7 +1,7 @@
 ---
 title: "Smoke: standard shopper can complete a checkout"
 number: 900
-labels: ["ready-for-qa", "smoke", "external"]
+labels: ["smoke", "external"]
 target: https://www.saucedemo.com
 demoMode: baseline
 testData:
