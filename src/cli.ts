@@ -10,8 +10,10 @@ const HELP = `Usage: npm run qa -- --issue <fixture.md|number> [options]
   --target <url>           Override the app URL
   --demo-mode <mode>       Select a Vinyl Vault seed mode
   --provider <name>       openai | anthropic | google | openai-compatible
-  --model <id>             Planner and executor model
-  --judge-model <id>       Verifier model (defaults to --model)
+  --model <id>             Shared model for all phases
+  --planner-model <id>     Override the model for planning
+  --executor-model <id>    Override the model for browser execution
+  --judge-model <id>       Override the model for judging
   --base-url <url>         Override the provider endpoint
   --headed                Show the browser
   --heal                  Retry unverified scenarios once
@@ -32,6 +34,8 @@ async function main(): Promise<void> {
       'demo-mode': { type: 'string' },
       provider: { type: 'string' },
       model: { type: 'string' },
+      'planner-model': { type: 'string' },
+      'executor-model': { type: 'string' },
       'judge-model': { type: 'string' },
       'base-url': { type: 'string' },
       headed: { type: 'boolean' },
@@ -56,7 +60,8 @@ async function main(): Promise<void> {
 
   const config = loadConfig({
     targetUrl: values.target, demoMode: values['demo-mode'], provider: values.provider,
-    model: values.model, judgeModel: values['judge-model'], baseUrl: values['base-url'],
+    model: values.model, plannerModel: values['planner-model'], executorModel: values['executor-model'],
+    judgeModel: values['judge-model'], baseUrl: values['base-url'],
     issueNumber: numericIssue, repo: values.repo, headed: values.headed, heal: values.heal,
     dryRun: values['dry-run'], outDir: values.out,
     maxSteps: numberOption(values['max-steps']),

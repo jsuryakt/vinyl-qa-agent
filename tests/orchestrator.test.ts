@@ -83,15 +83,24 @@ test('dry-run token usage includes rejected plans and flags missing provider cou
     const config = loadConfig({ outDir: dir, dryRun: true, baseUrl: 'https://model.example/v1' }, { OPENAI_API_KEY: 'test-key' });
     const rejectedPlan = { ...plan, scenarios: [{ ...plan.scenarios[0], acIds: ['AC-1'] }] };
     const responses = [
-      { plan: rejectedPlan, usage: { prompt_tokens: 900, completion_tokens: 60 } },
+      { plan: rejectedPlan, usage: { input_tokens: 900, output_tokens: 60 } },
       { plan: rejectedPlan },
-      { plan, usage: { prompt_tokens: 1000, completion_tokens: 75 } },
+      { plan, usage: { input_tokens: 1000, output_tokens: 75 } },
     ];
-    const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    const fetch = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+      assert.equal(url, 'https://model.example/v1/responses');
+      const body = JSON.parse(String(init.body));
+      assert.equal(body.model, 'gpt-6.2-sol');
+      assert.equal(body.reasoning.effort, 'low');
+      assert.equal(body.temperature, undefined);
+      assert.equal(body.text.format.type, 'json_schema');
       const response = responses.shift();
       assert.ok(response);
       return Response.json({
-        choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify(response.plan) }, finish_reason: 'stop' }],
+        output: [{
+          id: 'msg-plan', type: 'message', role: 'assistant',
+          content: [{ type: 'output_text', text: JSON.stringify(response.plan), annotations: [] }],
+        }],
         usage: response.usage,
       });
     });
@@ -106,6 +115,7 @@ test('dry-run token usage includes rejected plans and flags missing provider cou
     assert.deepEqual(usageEvents[0].byPhase.planner, expected);
     assert.deepEqual(usageEvents[0].total, expected);
     const report = await readFile(result.reportPath, 'utf8');
+    assert.match(report, /Planner `openai\/gpt-6\.2-sol`/);
     assert.match(report, /\| \*\*Total\*\* \| 1900 \| 135 \| 2035 \|/);
     assert.match(report, /Usage is partial/);
   } finally {

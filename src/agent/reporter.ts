@@ -10,7 +10,7 @@ export function renderReport(meta: RunMeta, ticket: Ticket, verdict: FinalVerdic
     verdict.summary, '',
     `- Issue: ${ticket.url ? `[#${ticket.id}](${ticket.url})` : `#${ticket.id}`}`,
     `- Target: ${codeSpan(meta.targetUrl)}`,
-    `- Executor: ${codeSpan(`${meta.provider}/${meta.model}`)} · Judge: ${codeSpan(meta.judgeModel)}`,
+    `- Models (${codeSpan(meta.provider)}) · Planner ${codeSpan(meta.plannerModel)} · Executor ${codeSpan(meta.model)} · Judge ${codeSpan(meta.judgeModel)}`,
     `- Evidence source: ${meta.execution}`,
     `- Started: ${meta.startedAt}`, '',
     '## Acceptance criteria', '',

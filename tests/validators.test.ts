@@ -7,6 +7,7 @@ import {
 import { loadTicket, moveFixtureToReady, parseFrontmatter, ticketToSpec } from '../src/github/issue-source.js';
 import { isNavigationAllowed } from '../src/browser/tools.js';
 import { applyTicketTarget, loadConfig, withDemoMode } from '../src/config.js';
+import { createModel } from '../src/llm/provider.js';
 
 /* ---------------------------------------------------------------- planner */
 
@@ -126,12 +127,27 @@ test('GitHub ingestion keeps criteria, labels and fixture test data from an issu
   assert.equal(ticket.demoMode, undefined);
 });
 
-test('provider switches and model overrides keep the judge on the chosen provider', () => {
+test('each phase inherits its provider default or the shared model', () => {
   const google = loadConfig({ provider: 'google' }, {});
-  assert.equal(google.llm.model, 'gemini-2.5-flash');
-  assert.equal(google.llm.judgeModel, google.llm.model);
-  const openai = loadConfig({ model: 'gpt-4o' }, {});
-  assert.equal(openai.llm.judgeModel, 'gpt-4o');
+  assert.deepEqual(Object.values(google.llm.models), Array(3).fill('gemini-2.5-flash'));
+  const openai = loadConfig({}, { LLM_MODEL: '', LLM_PLANNER_MODEL: '', LLM_EXECUTOR_MODEL: '', LLM_JUDGE_MODEL: '' });
+  assert.deepEqual(Object.values(openai.llm.models), Array(3).fill('gpt-6.2-sol'));
+  const shared = loadConfig({ model: 'gpt-4o' }, { LLM_MODEL: 'gpt-4.1' });
+  assert.deepEqual(Object.values(shared.llm.models), Array(3).fill('gpt-4o'));
+});
+
+test('phase overrides reach the provider with independent model IDs', () => {
+  const config = loadConfig({ model: 'gpt-4o', plannerModel: 'gpt-6-luna' }, {
+    LLM_MODEL: 'gpt-4.1', LLM_PLANNER_MODEL: 'gpt-4.1-mini', LLM_EXECUTOR_MODEL: 'gpt-6.2-sol',
+  });
+  const expected = { planner: 'gpt-6-luna', executor: 'gpt-6.2-sol', judge: 'gpt-4o' };
+  assert.deepEqual(config.llm.models, expected);
+  for (const role of ['planner', 'executor', 'judge'] as const) {
+    const model = createModel(config, role, () => {});
+    assert.ok(typeof model !== 'string');
+    assert.equal(model.modelId, expected[role]);
+    assert.equal(model.provider, role === 'judge' ? 'openai.chat' : 'openai.responses');
+  }
 });
 
 test('run budgets reject non-positive or non-numeric values', () => {

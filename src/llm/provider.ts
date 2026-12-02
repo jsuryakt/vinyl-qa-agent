@@ -2,7 +2,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { wrapLanguageModel, type LanguageModel } from 'ai';
-import type { ResolvedConfig } from '../config.js';
+import type { ModelRole, ResolvedConfig } from '../config.js';
 
 /**
  * Provider-agnostic model factory.
@@ -14,17 +14,35 @@ import type { ResolvedConfig } from '../config.js';
  *   LLM_PROVIDER=openai-compatible LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen3 ...
  */
 
-export type ModelRole = 'planner' | 'executor' | 'judge';
-
 export function createModel(
   config: ResolvedConfig,
   role: ModelRole,
   recordUsage: (role: ModelRole, inputTokens?: number, outputTokens?: number) => void,
 ): LanguageModel {
+  const modelId = config.llm.models[role];
+  // GPT-6 reasoning and tool calls run together on the Responses API.
+  const useResponses = config.llm.provider === 'openai' && /^gpt-6[.-]/.test(modelId);
   return wrapLanguageModel({
-    model: createProviderModel(config, role),
+    model: createProviderModel(config.llm, modelId, useResponses),
     middleware: {
       specificationVersion: 'v4',
+      async transformParams({ params }) {
+        if (!useResponses) return params;
+        return {
+          ...params,
+          temperature: undefined,
+          reasoning: 'low',
+          providerOptions: {
+            ...params.providerOptions,
+            openai: {
+              ...params.providerOptions?.openai,
+              store: false,
+              reasoningSummary: null,
+              parallelToolCalls: false,
+            },
+          },
+        };
+      },
       async wrapGenerate({ doGenerate }) {
         let inputTokens: number | undefined;
         let outputTokens: number | undefined;
@@ -41,17 +59,11 @@ export function createModel(
   });
 }
 
-function createProviderModel(config: ResolvedConfig, role: ModelRole) {
-  const { provider, model, judgeModel, apiKey, baseUrl } = config.llm;
-  const modelId = role === 'judge' ? judgeModel : model;
-
+function createProviderModel({ provider, apiKey, baseUrl }: ResolvedConfig['llm'], modelId: string, useResponses: boolean) {
   switch (provider) {
     case 'openai': {
       const openai = createOpenAI({ apiKey, baseURL: baseUrl });
-      // `.chat()` keeps us on the Chat Completions surface, which is what
-      // OpenAI-compatible gateways implement. GPT-4.1/GPT-5 tool calls and
-      // structured outputs work there.
-      return openai.chat(modelId as never);
+      return useResponses ? openai.responses(modelId) : openai.chat(modelId);
     }
     case 'openai-compatible': {
       const compatible = createOpenAI({

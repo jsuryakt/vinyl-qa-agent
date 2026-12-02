@@ -62,9 +62,31 @@ A local fixture run simulates the RFQA label change. The fixture supplies its ta
 
 CLI exit codes are `0` for PASS or a completed dry run, `1` for FAIL, and `2` for BLOCKED or setup errors. Add `--dry-run` to write a plan without opening Chrome. Run `npm run qa -- --help` for options.
 
-## Model and evidence
+## Choose models
 
-OpenAI with `gpt-4.1` is the default. Use `LLM_MODEL=gpt-4o npm run demo -- --only 104` to reproduce the GPT-4o evidence. For Anthropic or Google Gemini, set `LLM_PROVIDER` and the corresponding key from `.env.example`. The independent judge uses the selected model by default and can be changed with `--judge-model`.
+The OpenAI provider uses `gpt-6.2-sol` for all three phases by default. GPT-6 models use the Responses API for tool calls. [OpenAI model guide](https://developers.openai.com/api/docs/guides/latest-model)
+
+Both `npm run qa` and `npm run demo` accept model flags. This example picks a model for each phase for one run without editing `.env`.
+
+```sh
+npm run demo -- --only 104 \
+  --planner-model gpt-6-luna \
+  --executor-model gpt-6.2-sol \
+  --judge-model gpt-6.2-astra
+```
+
+For GitHub Actions, open **Settings → Secrets and variables → Actions → Variables** and add the repository variables you want to override. They take effect on the next triggered QA run. [GitHub Actions variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)
+
+| CLI flag | Environment or GitHub repository variable | Applies to |
+| --- | --- | --- |
+| `--model` | `LLM_MODEL` | Shared model for phases without an override |
+| `--planner-model` | `LLM_PLANNER_MODEL` | Planning |
+| `--executor-model` | `LLM_EXECUTOR_MODEL` | Browser execution |
+| `--judge-model` | `LLM_JUDGE_MODEL` | Judging |
+
+Each phase uses its CLI flag first, then its environment variable, then the shared model chosen by `--model` or `LLM_MODEL`, then the provider default. All phases use the selected provider. For Anthropic or Google Gemini, set `LLM_PROVIDER` and the corresponding key from `.env.example`.
+
+## Evidence
 
 Each run writes `report.md`, `run.jsonl`, and ordered PNGs to `evidence/runs/`. Start with the report and follow its scenario, step, and line citations into the log. The log records the issue, generated plan, action intents, tool calls and observations, and the final verdict. `--out` overrides the output directory. See [recorded runs](evidence/README.md) for examples.
 

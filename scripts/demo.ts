@@ -14,13 +14,21 @@ const cases = [
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
-    options: { only: { type: 'string' }, external: { type: 'boolean' }, out: { type: 'string' } },
+    options: {
+      only: { type: 'string' }, external: { type: 'boolean' }, out: { type: 'string' },
+      model: { type: 'string' }, 'planner-model': { type: 'string' },
+      'executor-model': { type: 'string' }, 'judge-model': { type: 'string' },
+    },
   });
   const selected = values.only
     ? cases.filter((item) => item.id === values.only)
     : cases.filter((item) => item.id !== '102' && (!item.external || values.external));
   if (!selected.length) throw new Error('Choose --only 104, 103, 102 or 900.');
-  const problem = credentialProblem(loadConfig());
+  const modelOverrides = {
+    model: values.model, plannerModel: values['planner-model'],
+    executorModel: values['executor-model'], judgeModel: values['judge-model'],
+  };
+  const problem = credentialProblem(loadConfig(modelOverrides));
   if (problem) throw new Error(problem);
 
   const app = selected.some((item) => !item.external) ? await startLocalApp(Number(process.env.PORT ?? 0)) : undefined;
@@ -29,7 +37,7 @@ async function main(): Promise<void> {
     for (const item of selected) {
       const fixture = await loadLocalIssue(`fixtures/issues/${item.file}`);
       const targetUrl = item.external ? undefined : app?.url;
-      const config = loadConfig({ targetUrl, heal: item.heal, outDir: values.out });
+      const config = loadConfig({ ...modelOverrides, targetUrl, heal: item.heal, outDir: values.out });
       configureFixture(config, fixture, targetUrl);
       try {
         const { verdict, reportPath } = await runAgent({ ticket: moveFixtureToReady(fixture), config });

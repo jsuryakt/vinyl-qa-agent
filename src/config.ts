@@ -3,21 +3,21 @@ import { config as loadDotenv } from 'dotenv';
 loadDotenv({ quiet: true });
 
 export const PROVIDERS = {
-  openai: { envKey: 'OPENAI_API_KEY', defaultModel: 'gpt-4.1' },
+  openai: { envKey: 'OPENAI_API_KEY', defaultModel: 'gpt-6.2-sol' },
   anthropic: { envKey: 'ANTHROPIC_API_KEY', defaultModel: 'claude-sonnet-4-5' },
   google: { envKey: 'GOOGLE_GENERATIVE_AI_API_KEY', defaultModel: 'gemini-2.5-flash' },
   'openai-compatible': { envKey: 'OPENAI_COMPATIBLE_API_KEY', defaultModel: 'gpt-4.1' },
 } as const;
 
 export type ProviderName = keyof typeof PROVIDERS;
+export type ModelRole = 'planner' | 'executor' | 'judge';
 
 export interface ResolvedConfig {
   target: { baseUrl: string; scope: string[] };
   demoMode?: string;
   llm: {
     provider: ProviderName;
-    model: string;
-    judgeModel: string;
+    models: Record<ModelRole, string>;
     apiKey?: string;
     baseUrl?: string;
   };
@@ -41,6 +41,8 @@ export interface ConfigOverrides {
   demoMode?: string;
   provider?: string;
   model?: string;
+  plannerModel?: string;
+  executorModel?: string;
   judgeModel?: string;
   baseUrl?: string;
   headed?: boolean;
@@ -93,8 +95,11 @@ export function loadConfig(overrides: ConfigOverrides = {}, env = process.env): 
     demoMode,
     llm: {
       provider: selected,
-      model,
-      judgeModel: overrides.judgeModel ?? (env.LLM_JUDGE_MODEL || model),
+      models: {
+        planner: overrides.plannerModel ?? (env.LLM_PLANNER_MODEL || model),
+        executor: overrides.executorModel ?? (env.LLM_EXECUTOR_MODEL || model),
+        judge: overrides.judgeModel ?? (env.LLM_JUDGE_MODEL || model),
+      },
       apiKey: env[envKey] || env.LLM_API_KEY || undefined,
       baseUrl,
     },

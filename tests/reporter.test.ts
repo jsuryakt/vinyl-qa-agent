@@ -7,7 +7,7 @@ import type { FinalVerdict, Ticket } from '../src/schemas.js';
 const ticket: Ticket = { id: '103', title: 'Out of stock', body: '', labels: [], testData: {} };
 const meta: RunMeta = {
   runId: 'test', ticketId: '103', ticketTitle: 'Out of stock', targetUrl: 'http://localhost:4321',
-  provider: 'openai', model: 'gpt-4.1', judgeModel: 'gpt-4.1',
+  provider: 'openai', plannerModel: 'gpt-6-luna', model: 'gpt-6.2-sol', judgeModel: 'gpt-6.2-astra',
   startedAt: '2026-12-02T00:00:00Z', execution: 'scripted',
 };
 const verdict: FinalVerdict = {
@@ -31,6 +31,7 @@ test('report displays verified citations, reproduction steps and the evidence so
     total: { inputTokens: 1400, outputTokens: 150, totalTokens: 1550, unreportedCalls: 0 },
   });
   assert.match(report, /Verdict: FAIL/);
+  assert.match(report, /Planner `gpt-6-luna` · Executor `gpt-6\.2-sol` · Judge `gpt-6\.2-astra`/);
   assert.match(report, /Evidence source: scripted/);
   assert.ok(report.includes('S1 step 3, line 2 · `Added 1 × Bitches Brew \\| Cart`'));
   assert.match(report, /2\. Add it to the cart\./);

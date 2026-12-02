@@ -31,6 +31,10 @@ jobs:
         shell: bash
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_PLANNER_MODEL: ${{ vars.LLM_PLANNER_MODEL }}
+          LLM_EXECUTOR_MODEL: ${{ vars.LLM_EXECUTOR_MODEL }}
+          LLM_JUDGE_MODEL: ${{ vars.LLM_JUDGE_MODEL }}
           GITHUB_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           PORT: '4321'

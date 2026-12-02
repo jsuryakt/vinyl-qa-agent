@@ -31,15 +31,17 @@ export async function runAgent({ ticket, config, llm = new AiLlm(), signal }: {
   if (!ticket.labels.includes(RFQA_LABEL)) throw new Error(`Issue #${ticket.id} must be labeled ${RFQA_LABEL}.`);
   const runId = `${timestampId()}-issue-${ticket.id.replace(/[^\w-]+/g, '-')}-${randomUUID().slice(0, 8)}`;
   const recorder = await RunRecorder.create(config.evidence.dir, runId);
+  const { provider, models } = config.llm;
   const meta: RunMeta = {
     runId,
     startedAt: new Date().toISOString(),
     ticketId: ticket.id,
     ticketTitle: ticket.title,
     targetUrl: config.target.baseUrl,
-    provider: config.llm.provider,
-    model: config.llm.model,
-    judgeModel: config.llm.judgeModel,
+    provider,
+    plannerModel: models.planner,
+    model: models.executor,
+    judgeModel: models.judge,
     demoMode: config.demoMode,
     execution: llm instanceof AiLlm ? 'model-driven' : 'scripted',
   };
@@ -49,7 +51,8 @@ export async function runAgent({ ticket, config, llm = new AiLlm(), signal }: {
     ...meta,
   });
   log.run(ticket.title);
-  log.dim(`   #${ticket.id} · ${RFQA_LABEL} · ${config.target.baseUrl} · ${config.llm.provider}/${config.llm.model}`);
+  log.dim(`   #${ticket.id} · ${RFQA_LABEL} · ${config.target.baseUrl}`);
+  log.dim(`   ${provider} · planner ${models.planner} · executor ${models.executor} · judge ${models.judge}`);
 
   try {
     if (llm instanceof AiLlm) {
@@ -62,7 +65,8 @@ export async function runAgent({ ticket, config, llm = new AiLlm(), signal }: {
     if (config.dryRun) {
       const reportPath = path.join(recorder.dir, 'plan.md');
       const usage = recorder.getTokenUsage();
-      await recorder.writeText('plan.md', `${renderPlanMarkdown(plan, spec).trimEnd()}\n\n${renderTokenUsage(usage)}\n`);
+      const markdown = renderPlanMarkdown(plan, spec, `${provider}/${models.planner}`);
+      await recorder.writeText('plan.md', `${markdown.trimEnd()}\n\n${renderTokenUsage(usage)}\n`);
       log.success(`Plan: ${reportPath}`);
       return { dir: recorder.dir, reportPath, dryRun: true, spec, plan, verdict: dryRunVerdict(spec) };
     }

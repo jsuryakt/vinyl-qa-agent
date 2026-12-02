@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { ModelRole } from '../llm/provider.js';
+import type { ModelRole } from '../config.js';
 import { appendJsonl, ensureDir, pad, writeText } from '../util/fs.js';
 import { slugify } from '../util/text.js';
 
@@ -22,6 +22,7 @@ export interface RunMeta {
   ticketTitle: string;
   targetUrl: string;
   provider: string;
+  plannerModel: string;
   model: string;
   judgeModel: string;
   demoMode?: string;
