@@ -40,6 +40,17 @@ Expected **PASS** on the baseline app. Run with `npm run demo -- --only 102`.
 
 [Issue #102](fixtures/issues/102-cart-quantity.md)
 
+## #105 · Update the subtotal when cart quantity changes
+
+Expected **FAIL on AC-2** in `bug-quantity` mode. With Vinyl Vault running, use `npm run qa -- --issue fixtures/issues/105-cart-quantity-subtotal.md`.
+
+| Criterion | Observation |
+| --- | --- |
+| AC-1 · Line totals | Increase Kind of Blue from one copy to two. Its line total rises from $28.00 to $56.00 while Blue Train stays at one copy and $32.00. |
+| AC-2 · Subtotal | The subtotal should rise from $60.00 to $88.00. In `bug-quantity` mode it stays at $60.00 because only one copy of each title is counted. |
+
+[Issue #105](fixtures/issues/105-cart-quantity-subtotal.md)
+
 ## #900 · Public demo checkout
 
 Expected **PASS** for one simulated order on SauceDemo. Run with `npm run demo -- --only 900`.
