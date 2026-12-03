@@ -39,7 +39,11 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           PORT: '4321'
           USE_SAUCEDEMO: ${{ contains(github.event.issue.labels.*.name, 'qa-saucedemo') }}
-          VINYL_MODE: ${{ contains(github.event.issue.labels.*.name, 'qa-bug-oos') && 'bug-oos' || contains(github.event.issue.labels.*.name, 'qa-relabel') && 'relabel' || 'baseline' }}
+          VINYL_MODE: >-
+            ${{ contains(github.event.issue.labels.*.name, 'qa-bug-oos') && 'bug-oos' ||
+            contains(github.event.issue.labels.*.name, 'qa-bug-quantity') && 'bug-quantity' ||
+            contains(github.event.issue.labels.*.name, 'qa-relabel') && 'relabel' ||
+            'baseline' }}
         run: |
           if [[ "$USE_SAUCEDEMO" == true ]]; then
             target=https://www.saucedemo.com

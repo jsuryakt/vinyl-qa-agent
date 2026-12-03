@@ -82,6 +82,7 @@ GitHub Actions runs the agent when someone applies the `ready-for-qa` label to a
 | --- | --- | --- |
 | [#103 · Out of stock](fixtures/issues/103-out-of-stock.md) | `qa-bug-oos` | FAIL on AC-2 |
 | [#104 · Basket copy change](fixtures/issues/104-add-to-cart.md) | `qa-relabel` | PASS |
+| [#105 · Cart quantity subtotal](fixtures/issues/105-cart-quantity-subtotal.md) | `qa-bug-quantity` | FAIL on AC-2 |
 | [#900 · SauceDemo checkout](fixtures/issues/900-saucedemo-checkout.md) | `qa-saucedemo` | PASS |
 | [#102 · Cart quantities and promo](fixtures/issues/102-cart-quantity.md) | Default target | PASS |
 
